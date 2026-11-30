@@ -1179,12 +1179,15 @@ export default function Overview() {
                   {!step.done && (
                     <Link
                       className="mt-2 inline-flex text-[11px] font-bold text-[#276B48] hover:underline"
-                      to={{
-                        profile: '/app/settings',
-                        plan: '/app/billing',
-                        products: '/app/products',
-                        publish: '/app/storefront',
-                      }[step.key] || '/app'}
+                      
+to={{
+  profile: '/app/settings',
+  plan: '/app/billing',
+  products: '/app/products',
+  publish: '/app/storefront',
+  portfolio: '/app/services',
+}[step.key] || '/app'}
+
                     >
                       Complete step <ArrowRight className="ml-1 h-3 w-3" />
                     </Link>
