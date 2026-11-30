@@ -134,29 +134,42 @@ export function StoreLayout({ merchantSlug }) {
   const b = data.business;
   const color = b.brandColor || '#0B3D2E';
 
-  const storefrontConfig = normalizeStorefrontConfig(
-    b.storefront?.config || b.storefront || {}
-  );
+  const rawStorefront =
+  b.storefront?.config ||
+  b.storefront ||
+  {};
 
-  const hasPublishedPages = Boolean(
-    storefrontConfig.published &&
-    storefrontConfig.pages?.some((page) => page.sections?.length)
-  );
+const isV5Storefront = Number(rawStorefront.version) === 5;
 
-  const hasCustomNavigation = Boolean(
-    hasPublishedPages &&
-    storefrontConfig.pages?.some((page) =>
-      page.sections?.some(
-        (section) => section.type === 'navigation' && section.visible !== false
-      )
+const storefrontConfig = normalizeStorefrontConfig(rawStorefront);
+
+const hasPublishedPages = isV5Storefront
+  ? rawStorefront.publishing?.status === 'published' &&
+    rawStorefront.pages?.some(
+      (page) =>
+        page.enabled !== false &&
+        page.sections?.some((section) => section.enabled !== false)
     )
-  );
+  : Boolean(
+      storefrontConfig.published &&
+      storefrontConfig.pages?.some((page) => page.sections?.length)
+    );
+
+const hasCustomNavigation = isV5Storefront || Boolean(
+  hasPublishedPages &&
+  storefrontConfig.pages?.some((page) =>
+    page.sections?.some(
+      (section) => section.type === 'navigation' && section.visible !== false
+    )
+  )
+);
 
   return (
     <div
       className="min-h-screen w-full overflow-x-clip"
       style={{ '--brand': color }}
     >
+      {!isV5Storefront && (
       <header className="sticky top-0 z-40 border-b border-line bg-white/95 backdrop-blur">
         <div className="mx-auto flex h-14 w-full max-w-[1600px] items-center justify-between px-4 md:px-8">
           {!hasCustomNavigation ? (
@@ -209,6 +222,7 @@ export function StoreLayout({ merchantSlug }) {
           </div>
         </div>
       </header>
+)}
 
       {!b.acceptingOrders && (
         <div className="bg-mango-100 px-4 py-2 text-center text-sm">
@@ -217,11 +231,11 @@ export function StoreLayout({ merchantSlug }) {
       )}
 
       <main
-        className={
-          hasPublishedPages
-            ? 'w-full min-w-0'
-            : 'mx-auto w-full max-w-6xl px-4 py-6 md:px-8'
-        }
+className={
+  isV5Storefront || hasPublishedPages
+    ? 'w-full min-w-0'
+    : 'mx-auto w-full max-w-6xl px-4 py-6 md:px-8'
+}
       >
         <Outlet
           context={{
@@ -235,7 +249,7 @@ export function StoreLayout({ merchantSlug }) {
           }}
         />
       </main>
-
+{!isV5Storefront && (
       <footer className="w-full px-4 pb-8 pt-6 text-sm text-muted md:px-8">
         <div className="mx-auto max-w-[1440px] border-t border-line pt-5">
           <div className="flex flex-wrap gap-x-6 gap-y-2">
@@ -261,6 +275,7 @@ export function StoreLayout({ merchantSlug }) {
           </p>
         </div>
       </footer>
+      )}
 
       <Modal open={open} onClose={() => setOpen(false)} title="Your cart">
         {cart.items.length === 0 ? (
