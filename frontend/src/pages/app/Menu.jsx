@@ -21,6 +21,7 @@ import {
   useApi,
   useAction,
 } from '../../components/ui.jsx';
+import ImageUploader from '../../components/storefront/ImageUploader.jsx';
 
 function CategoryForm({ category, onDone }) {
   const [form, setForm] = useState({
@@ -195,26 +196,19 @@ function ItemForm({ item, categories, onDone }) {
         placeholder="Describe this dish or item..."
       />
 
-      <Input
-        id="menu-item-image"
-        label="Image URL (optional)"
-        type="url"
-        value={form.imageUrl}
-        onChange={update('imageUrl')}
-        placeholder="https://..."
-        hint="Use a secure HTTPS image link."
-      />
+<ImageUploader
+  value={form.imageUrl ? [form.imageUrl] : []}
+  onChange={(images) => {
+    setForm((current) => ({
+      ...current,
+      imageUrl: images[0] || '',
+    }));
+  }}
+  maxFiles={1}
+  label="Menu item image"
+  helperText="Upload a clear photo of this dish. JPG, PNG or WebP, maximum 5 MB."
+/>
 
-      {form.imageUrl && (
-        <div className="overflow-hidden rounded-xl border border-line bg-paper">
-          <img
-            src={form.imageUrl}
-            alt={form.name || 'Menu item preview'}
-            className="h-40 w-full object-cover"
-            onError={(e) => { e.currentTarget.style.display = 'none'; }}
-          />
-        </div>
-      )}
 
       <div className="space-y-3 rounded-xl bg-paper p-3">
         <label className="flex items-center gap-2 text-sm">
