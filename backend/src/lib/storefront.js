@@ -18,7 +18,7 @@
  * - Legacy storefront migration
  */
 
-export const STOREFRONT_VERSION = 3;
+export const STOREFRONT_VERSION = 4;
 
 /* =========================================================
    CONSTANTS
@@ -850,9 +850,122 @@ export function createDefaultStorefront(input = {}) {
   };
 }
 
+
 /* =========================================================
    STOREFRONT CONFIG NORMALIZATION
 ========================================================= */
+
+const normalizeStoreUrl = (value) => {
+  const url = cleanText(value, 2000);
+  if (!url) return '';
+
+  try {
+    const parsed = new URL(
+      /^https?:\/\//i.test(url) ? url : `https://${url}`
+    );
+
+    return ['http:', 'https:'].includes(parsed.protocol)
+      ? parsed.href
+      : '';
+  } catch {
+    return '';
+  }
+};
+
+const normalizeStoreIdentity = (input = {}, businessName = '') => {
+  const source = isObject(input) ? input : {};
+
+  return {
+    displayName:
+      cleanText(source.displayName, 120) ||
+      cleanText(businessName, 120),
+    tagline: cleanText(source.tagline, 180),
+    description: cleanText(source.description, 1000),
+    logo: cleanImage(source.logo),
+    favicon: cleanImage(source.favicon),
+    announcement: cleanText(source.announcement, 300),
+  };
+};
+
+const normalizeStoreContact = (input = {}) => {
+  const source = isObject(input) ? input : {};
+
+  return {
+    email: cleanText(source.email, 180),
+    phone: cleanText(source.phone, 50),
+    whatsapp: cleanText(source.whatsapp, 50),
+    address: cleanText(source.address, 300),
+    city: cleanText(source.city, 100),
+    country: cleanText(source.country, 100),
+  };
+};
+
+const normalizeStoreSEO = (input = {}) => {
+  const source = isObject(input) ? input : {};
+
+  return {
+    title: cleanText(source.title, 70),
+    description: cleanText(source.description, 180),
+    keywords: Array.isArray(source.keywords)
+      ? source.keywords
+          .slice(0, 20)
+          .map((item) => cleanText(item, 50))
+          .filter(Boolean)
+      : [],
+    ogImage: cleanImage(source.ogImage),
+    noIndex: Boolean(source.noIndex),
+  };
+};
+
+const normalizeStoreSocialLinks = (input = []) => {
+  if (!Array.isArray(input)) return [];
+
+  const allowed = [
+    'instagram',
+    'facebook',
+    'tiktok',
+    'youtube',
+    'x',
+    'linkedin',
+    'pinterest',
+    'threads',
+  ];
+
+  return input.slice(0, 12).map((item) => {
+    if (!isObject(item)) return null;
+
+    const platform = cleanText(item.platform, 30).toLowerCase();
+
+    if (!allowed.includes(platform)) return null;
+
+    return {
+      id: cleanText(item.id, 100) || createId('social'),
+      platform,
+      url: normalizeStoreUrl(item.url),
+      visible: item.visible !== false,
+    };
+  }).filter((item) => item && item.url);
+};
+
+const normalizeStoreDomain = (input = {}) => {
+  const source = isObject(input) ? input : {};
+
+  return {
+    type: ['zuno', 'custom'].includes(source.type)
+      ? source.type
+      : 'zuno',
+    hostname: cleanText(source.hostname, 253).toLowerCase(),
+    status: [
+      'not_connected',
+      'pending',
+      'connected',
+      'failed',
+    ].includes(source.status)
+      ? source.status
+      : 'not_connected',
+    verified: Boolean(source.verified),
+  };
+};
 
 export function normalizeStorefrontConfig(
   input = {},
@@ -861,7 +974,6 @@ export function normalizeStorefrontConfig(
   const source = isObject(input) ? input : {};
 
   const heroTitle = cleanText(source.heroTitle, 200);
-
   const heroSubtitle = cleanText(source.heroSubtitle, 500);
 
   const ctaText =
@@ -883,44 +995,31 @@ export function normalizeStorefrontConfig(
 
   let pages = normalizePages(source.pages);
 
-  /*
-   * Migrate legacy storefront configurations.
-   * Existing hero settings are preserved.
-   */
-
+  // Migrate legacy storefront configurations.
   if (pages.length === 0) {
     pages = [
       createDefaultPage({
         title: 'Home',
         slug: 'home',
         isHome: true,
-
         sections: [
           createSection('hero', {
             title:
               heroTitle ||
               cleanText(businessName, 120) ||
               'Welcome',
-
             subtitle: heroSubtitle,
-
             buttonText: ctaText,
-
             buttonLink: ctaLink,
-
             backgroundImage,
-
             alignment: 'center',
-
             height: 'large',
           }),
-
           createSection('about', {
             title: 'About us',
             description: '',
             image: '',
           }),
-
           createSection('contact', {
             title: 'Get in touch',
             description: 'We would love to hear from you.',
@@ -930,18 +1029,15 @@ export function normalizeStorefrontConfig(
     ];
   }
 
-  /*
-   * Guarantee exactly one home page.
-   * The home slug is reserved.
-   */
-
+  // Guarantee exactly one home page.
   const preferredHomeIndex = Math.max(
     0,
-    pages.findIndex((page) => page.isHome || page.slug === 'home')
+    pages.findIndex(
+      (page) => page.isHome || page.slug === 'home'
+    )
   );
 
   const normalizedPages = [];
-
   const usedSlugs = new Set(['home']);
 
   pages.forEach((page, index) => {
@@ -951,7 +1047,6 @@ export function normalizeStorefrontConfig(
         slug: 'home',
         isHome: true,
       });
-
       return;
     }
 
@@ -979,7 +1074,6 @@ export function normalizeStorefrontConfig(
 
   const theme = normalizeTheme({
     ...source.theme,
-
     primaryColor:
       source.theme?.primaryColor ||
       source.theme?.primary ||
@@ -991,29 +1085,32 @@ export function normalizeStorefrontConfig(
 
     heroTitle,
     heroSubtitle,
-
     ctaText,
     ctaLink,
 
     primaryColor,
-
     backgroundImage,
     bannerImage: backgroundImage,
-
     published,
 
+    identity: normalizeStoreIdentity(
+      source.identity,
+      businessName
+    ),
+
+    contact: normalizeStoreContact(source.contact),
+    seo: normalizeStoreSEO(source.seo),
+    socialLinks: normalizeStoreSocialLinks(source.socialLinks),
+    domain: normalizeStoreDomain(source.domain),
+
     version: STOREFRONT_VERSION,
-
     theme,
-
     pages: normalizedPages,
 
-    activePage: cleanSlug(
-      source.activePage,
-      'home'
-    ),
+    activePage: cleanSlug(source.activePage, 'home'),
   };
 }
+
 
 /* =========================================================
    PAGE LOOKUP
