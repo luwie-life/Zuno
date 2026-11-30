@@ -438,6 +438,167 @@ export function getStorefrontTemplate(templateId) {
   return getStorefrontTemplates().find((item) => item.id === selected.id);
 }
 
+
+function createSystemPages(businessType) {
+  const pages = [];
+
+  if (['product', 'hybrid'].includes(businessType)) {
+    pages.push({
+      id: 'products',
+      name: 'Products',
+      slug: '/products',
+      type: 'collection',
+      sections: [
+        {
+          id: 'products-heading',
+          type: 'hero',
+          settings: {
+            heading: 'Explore our products',
+            description: 'Discover everything available in our store.',
+            alignment: 'left',
+          },
+        },
+        {
+          id: 'products-list',
+          type: 'featured-products',
+          settings: { heading: 'All products', columns: 4 },
+          dataSource: { type: 'products', mode: 'published', limit: 100 },
+        },
+      ],
+    });
+  }
+
+  if (['service', 'hybrid'].includes(businessType)) {
+    pages.push(
+      {
+        id: 'services',
+        name: 'Services',
+        slug: '/services',
+        type: 'service',
+        sections: [
+          {
+            id: 'services-heading',
+            type: 'hero',
+            settings: {
+              heading: 'Our services',
+              description: 'Explore how we can help you.',
+            },
+          },
+          {
+            id: 'services-list',
+            type: 'service-list',
+            settings: { heading: 'Available services' },
+            dataSource: { type: 'services', mode: 'published', limit: 100 },
+          },
+        ],
+      },
+      {
+        id: 'portfolio',
+        name: 'Portfolio',
+        slug: '/portfolio',
+        type: 'portfolio',
+        sections: [
+          {
+            id: 'portfolio-heading',
+            type: 'hero',
+            settings: { heading: 'Our work', description: 'Explore selected projects.' },
+          },
+          {
+            id: 'portfolio-projects',
+            type: 'portfolio-grid',
+            settings: { heading: 'Selected projects', columns: 3 },
+            dataSource: { type: 'projects', mode: 'published', limit: 100 },
+          },
+        ],
+      },
+      {
+        id: 'booking',
+        name: 'Booking',
+        slug: '/booking',
+        type: 'booking',
+        sections: [
+          {
+            id: 'booking-content',
+            type: 'booking-cta',
+            settings: {
+              heading: 'Book an appointment',
+              description: 'Choose a service and arrange a time.',
+              buttonLabel: 'Explore services',
+            },
+          },
+        ],
+      }
+    );
+  }
+
+  if (['restaurant', 'hybrid'].includes(businessType)) {
+    pages.push(
+      {
+        id: 'menu',
+        name: 'Menu',
+        slug: '/menu',
+        type: 'menu',
+        sections: [
+          {
+            id: 'menu-heading',
+            type: 'hero',
+            settings: {
+              heading: 'Our menu',
+              description: 'Explore our food and drinks.',
+            },
+          },
+          {
+            id: 'menu-categories',
+            type: 'menu-categories',
+            settings: { heading: 'Browse categories' },
+            dataSource: { type: 'menu-categories', mode: 'all', limit: 100 },
+          },
+          {
+            id: 'menu-items',
+            type: 'featured-menu',
+            settings: { heading: 'Our menu', columns: 3 },
+            dataSource: { type: 'menu-items', mode: 'published', limit: 100 },
+          },
+        ],
+      },
+      {
+        id: 'reservations',
+        name: 'Reservations',
+        slug: '/reservations',
+        type: 'custom',
+        sections: [
+          {
+            id: 'reservation-content',
+            type: 'reservation-cta',
+            settings: {
+              heading: 'Reserve a table',
+              description: 'Plan your next visit with us.',
+              buttonLabel: 'Request a reservation',
+            },
+          },
+        ],
+      }
+    );
+  }
+
+  pages.push({
+    id: 'contact',
+    name: 'Contact',
+    slug: '/contact',
+    type: 'contact',
+    sections: [
+      {
+        id: 'contact-content',
+        type: 'contact-details',
+        settings: { heading: 'Get in touch' },
+      },
+    ],
+  });
+
+  return pages;
+}
+
+
 export function createStorefrontFromTemplate({
   businessName = '',
   businessType = 'product',
@@ -454,31 +615,10 @@ export function createStorefrontFromTemplate({
     throw new Error('This template is not available for this business type.');
   }
 
-  const pages = selected.pages.map((page) => ({
-    ...page,
-    sections: page.sections.filter((section) => {
-      if (section.type.includes('product')) {
-        return ['product', 'hybrid'].includes(type);
-      }
-
-      if (
-        section.type.includes('service') ||
-        section.type === 'portfolio-grid' ||
-        section.type === 'booking-cta'
-      ) {
-        return ['service', 'hybrid'].includes(type);
-      }
-
-      if (
-        section.type.includes('menu') ||
-        section.type === 'reservation-cta'
-      ) {
-        return ['restaurant', 'hybrid'].includes(type);
-      }
-
-      return true;
-    }),
-  }));
+const pages = [
+  ...selected.pages,
+  ...createSystemPages(type),
+];
 
   return normalizeStorefront({
     version: 5,
