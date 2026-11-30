@@ -28,6 +28,9 @@ import { businessModulesFor } from '../lib/businessModules.js';
 import { sendMail } from '../services/mailer.js';
 import { env } from '../config/env.js';
 
+import { normalizeStorefrontV5 } from '../lib/storefront.js';
+
+
 const r = Router();
 
 // Authentication is still mandatory.
@@ -536,6 +539,7 @@ r.get(
   }),
 );
 
+
 r.put(
   '/current/storefront',
   requireBusiness('business.update'),
@@ -550,8 +554,6 @@ r.put(
       req.body,
     );
 
-    // Keep the payload bounded. This is presentation data,
-    // not a place to upload raw image files.
     const payloadSize = Buffer.byteLength(
       JSON.stringify(body),
       'utf8',
@@ -568,18 +570,38 @@ r.put(
       || req.business.storefront
       || {};
 
+    const incomingConfig = body.config;
+
+    // Only normalize V5 payloads. Keep V4 data untouched
+    // until the new editor has replaced the old one.
+    const isV5 =
+      incomingConfig
+      && Number(incomingConfig.version) === 5;
+
+    const config = incomingConfig !== undefined
+      ? isV5
+        ? normalizeStorefrontV5(incomingConfig)
+        : incomingConfig
+      : existing.config || {};
+
+    const nextTemplateId =
+      body.templateId
+      ?? config.templateId
+      ?? existing.templateId
+      ?? '';
+
     req.business.storefront = {
       ...existing,
       ...body,
+
+      templateId: nextTemplateId,
 
       appearance: {
         ...(existing.appearance || {}),
         ...(body.appearance || {}),
       },
 
-      config: body.config !== undefined
-        ? body.config
-        : existing.config || {},
+      config,
 
       guided: body.guided !== undefined
         ? body.guided
@@ -593,6 +615,7 @@ r.put(
     });
   }),
 );
+
 
 // ---- publish storefront ----
 
