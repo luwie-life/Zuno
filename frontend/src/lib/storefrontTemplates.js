@@ -1221,10 +1221,33 @@ export function applyStorefrontTemplate(
         (page) => !templateSlugs.has(page.slug)
       )
     : [];
+  const selectedTheme = normalizeTheme(selected.theme);
+
+  const savedPalette = Array.isArray(current.theme?.palette)
+    ? current.theme.palette
+    : [];
+
+  const defaultPalette = [
+    {
+      id: 'template-primary',
+      name: 'Primary',
+      color: selectedTheme.primaryColor,
+    },
+    {
+      id: 'template-secondary',
+      name: 'Secondary',
+      color: selectedTheme.secondaryColor,
+    },
+    {
+      id: 'template-accent',
+      name: 'Accent',
+      color: selectedTheme.accentColor,
+    },
+  ];
 
   const theme = normalizeTheme({
-    ...selected.theme,
-    palette: current.theme?.palette || [],
+    ...selectedTheme,
+    palette: savedPalette.length ? savedPalette : defaultPalette,
     recentColors: current.theme?.recentColors || [],
   });
 
