@@ -110,6 +110,39 @@ export const STOREFRONT_THEME_DEFAULTS = Object.freeze({
   buttonStyle: 'rounded',
 });
 
+export const STOREFRONT_IDENTITY_DEFAULTS = Object.freeze({
+  displayName: '',
+  tagline: '',
+  description: '',
+  logo: '',
+  favicon: '',
+  announcement: '',
+});
+
+export const STOREFRONT_CONTACT_DEFAULTS = Object.freeze({
+  email: '',
+  phone: '',
+  whatsapp: '',
+  address: '',
+  city: '',
+  country: '',
+});
+
+export const STOREFRONT_SEO_DEFAULTS = Object.freeze({
+  title: '',
+  description: '',
+  keywords: [],
+  ogImage: '',
+  noIndex: false,
+});
+
+export const STOREFRONT_DOMAIN_DEFAULTS = Object.freeze({
+  type: 'zuno',
+  hostname: '',
+  status: 'not_connected',
+  verified: false,
+});
+
 export const storefrontDefaults = Object.freeze({
   heroTitle: '',
   heroSubtitle: '',
@@ -122,6 +155,11 @@ export const storefrontDefaults = Object.freeze({
 
   published: false,
   version: STOREFRONT_VERSION,
+  identity: STOREFRONT_IDENTITY_DEFAULTS,
+  contact: STOREFRONT_CONTACT_DEFAULTS,
+  seo: STOREFRONT_SEO_DEFAULTS,
+  socialLinks: [],
+  domain: STOREFRONT_DOMAIN_DEFAULTS,
 
   theme: {
     primaryColor: COLOR_DEFAULTS.primary,
