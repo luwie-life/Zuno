@@ -2,7 +2,14 @@ import { BrandIcon, BrandWordmark } from './BrandMark.jsx';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Globe2, Menu, X, LayoutDashboard, Package, ShoppingBag, Store, Boxes, Users, BarChart3, CreditCard, LifeBuoy, Smartphone, UserCog, Settings, LogOut, Lock, MoreHorizontal, ShieldCheck, Building2, KeyRound, Receipt, ScrollText, Truck, ChevronDown, UtensilsCrossed, CalendarDays, Wrench } from 'lucide-react';
+import {
+  Globe2, Menu, X, LayoutDashboard, Package, ShoppingBag,
+  Store, Boxes, Users, BarChart3, CreditCard, LifeBuoy,
+  Smartphone, UserCog, Settings, LogOut, Lock, MoreHorizontal,
+  ShieldCheck, Building2, KeyRound, Receipt, ScrollText, Truck,
+  ChevronDown, UtensilsCrossed, CalendarDays, Wrench,
+  BriefcaseBusiness
+} from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
 import { api, getToken } from '../lib/api.js';
 import { Loading, useApi, cx } from './ui.jsx';
