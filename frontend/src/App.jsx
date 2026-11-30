@@ -145,6 +145,7 @@ const Products = lazy(() => import('./pages/app/Products.jsx'));
 const Menu = lazy(() => import('./pages/app/Menu.jsx'));
 const Services = lazy(() => import('./pages/app/Services.jsx'));
 const Bookings = lazy(() => import('./pages/app/Bookings.jsx'));
+const Portfolio = lazy(() => import('./pages/app/Portfolio.jsx'));
 const Orders = lazy(() => import('./pages/app/Orders.jsx'));
 const POS = lazy(() => import('./pages/app/POS.jsx'));
 const Inventory = lazy(() => import('./pages/app/Inventory.jsx'));
@@ -355,6 +356,7 @@ export default function App() {
             <Route path="orders" element={<Orders />} />
             <Route path="pos" element={<POS />} />
             <Route path="pos/sales" element={<Sales />} />
+            <Route path="portfolio" element={<Portfolio />} />
             <Route
               path="pos/sales/:id"
               element={<Navigate to="/app/pos/sales" replace />}
