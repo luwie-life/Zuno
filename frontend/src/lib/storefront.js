@@ -771,86 +771,159 @@ export function normalizePages(input = []) {
    BUSINESS CAPABILITIES
 ========================================================= */
 
-export function getBusinessCapabilities(businessType = 'product') {
-  const type = cleanText(businessType, 50).toLowerCase();
 
-  const isHybrid = [
-    'both', 'hybrid', 'product_service', 'product-and-service',
-  ].includes(type);
+/* =========================================================
+   BUSINESS CAPABILITIES
+========================================================= */
 
-  const isService = [
-    'service', 'services', 'freelancer', 'freelance',
-  ].includes(type);
-
-  const isRestaurant = type === 'restaurant';
-
-  if (isHybrid) {
-    return {
-      products: true,
-      services: true,
-      bookings: true,
-      portfolio: true,
-      commerce: true,
-      menu: true,
-    };
-  }
-
-  if (isService) {
-    return {
-      products: false,
-      services: true,
-      bookings: true,
-      portfolio: true,
-      commerce: false,
-      menu: false,
-    };
-  }
-
-  if (isRestaurant) {
-    return {
-      products: true,
-      services: false,
-      bookings: false,
-      portfolio: false,
-      commerce: false,
-      menu: true,
-    };
-  }
-
-  return {
+/**
+ * Business-type capability contract.
+ *
+ * The granular flags describe which features a business type
+ * can support. They do not indicate whether a workflow is
+ * fully implemented or currently enabled.
+ *
+ * Legacy flags are retained because existing templates,
+ * sections and editor components depend on them.
+ */
+const BUSINESS_CAPABILITIES = Object.freeze({
+  product: {
     products: true,
+    productCommerce: true,
     services: false,
+    serviceBookings: false,
     bookings: false,
     portfolio: false,
     commerce: true,
     menu: false,
+    foodOrdering: false,
+    tableReservations: false,
+  },
+
+  service: {
+    products: false,
+    productCommerce: false,
+    services: true,
+    serviceBookings: true,
+    bookings: true,
+    portfolio: true,
+    commerce: false,
+    menu: false,
+    foodOrdering: false,
+    tableReservations: false,
+  },
+
+  restaurant: {
+    // Retained for compatibility with existing storefronts.
+    products: true,
+    productCommerce: false,
+    services: false,
+    serviceBookings: false,
+    bookings: false,
+    portfolio: false,
+    commerce: false,
+    menu: true,
+    foodOrdering: true,
+    tableReservations: true,
+  },
+
+  hybrid: {
+    products: true,
+    productCommerce: true,
+    services: true,
+    serviceBookings: true,
+    bookings: true,
+    portfolio: true,
+    commerce: true,
+    menu: true,
+    foodOrdering: true,
+    tableReservations: true,
+  },
+});
+
+function normalizeBusinessType(businessType = 'product') {
+  const type = cleanText(businessType, 50).toLowerCase();
+
+  if ([
+    'both',
+    'hybrid',
+    'product_service',
+    'product-and-service',
+  ].includes(type)) {
+    return 'hybrid';
+  }
+
+  if ([
+    'service',
+    'services',
+    'freelancer',
+    'freelance',
+  ].includes(type)) {
+    return 'service';
+  }
+
+  if (type === 'restaurant') {
+    return 'restaurant';
+  }
+
+  return 'product';
+}
+
+export function getBusinessCapabilities(businessType = 'product') {
+  const type = normalizeBusinessType(businessType);
+
+  return {
+    ...BUSINESS_CAPABILITIES[type],
   };
 }
 
-export function isSectionAllowedForBusiness(sectionType, businessType = 'product') {
+export function isSectionAllowedForBusiness(
+  sectionType,
+  businessType = 'product'
+) {
   const capabilities = getBusinessCapabilities(businessType);
 
-  if (['services', 'featured_services', 'service_packages', 'booking'].includes(sectionType)) {
+  if ([
+    'services',
+    'featured_services',
+    'service_packages',
+    'booking',
+  ].includes(sectionType)) {
     return capabilities.services;
   }
 
-  if (['featured_products', 'product_grid', 'categories'].includes(sectionType)) {
+  if ([
+    'featured_products',
+    'product_grid',
+    'categories',
+  ].includes(sectionType)) {
     return capabilities.products;
   }
 
-  if (['portfolio_grid', 'featured_projects'].includes(sectionType)) {
+  if ([
+    'portfolio_grid',
+    'featured_projects',
+  ].includes(sectionType)) {
     return capabilities.portfolio;
   }
 
   return SECTION_TYPES.includes(sectionType);
 }
 
-export function isElementAllowedForBusiness(elementType, businessType = 'product') {
+export function isElementAllowedForBusiness(
+  elementType,
+  businessType = 'product'
+) {
   const capabilities = getBusinessCapabilities(businessType);
 
-  if (elementType === 'product_list') return capabilities.products;
+  if (elementType === 'product_list') {
+    return capabilities.products;
+  }
 
-  if (['service_list', 'booking_button'].includes(elementType)) {
+  if ([
+    'service_list',
+    'booking_button',
+  ].includes(elementType)) {
     return capabilities.services;
   }
 
@@ -858,8 +931,11 @@ export function isElementAllowedForBusiness(elementType, businessType = 'product
 }
 
 export function getAvailableSectionTypes(businessType = 'product') {
-  return SECTION_TYPES.filter((type) => isSectionAllowedForBusiness(type, businessType));
+  return SECTION_TYPES.filter((type) =>
+    isSectionAllowedForBusiness(type, businessType)
+  );
 }
+
 
 /* =========================================================
    DEFAULT STOREFRONT
