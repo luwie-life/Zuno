@@ -12,6 +12,7 @@ import {
 } from '../lib/storefront.js';
 import { useMemo } from 'react';
 import './storefront-templates.css';
+import { StorefrontV5 } from './StorefrontV5.jsx';
 
 function SectionHeading({ title, subtitle }) {
   if (!title && !subtitle) return null;
@@ -1519,5 +1520,16 @@ export function StorefrontRenderer({
 }
 
 export function StorefrontHome({ pageSlug = 'home' }) {
+  const outlet = useOutletContext() || {};
+
+  const storefront =
+    outlet.biz?.storefront?.config ||
+    outlet.biz?.storefront ||
+    {};
+
+  if (Number(storefront.version) === 5) {
+    return <StorefrontV5 pageSlug={pageSlug} />;
+  }
+
   return <StorefrontRenderer pageSlug={pageSlug} />;
 }
