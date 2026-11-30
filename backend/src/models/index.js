@@ -751,6 +751,75 @@ export const BookingSlot = model('BookingSlot', (() => {
   return s;
 })());
 
+export const RestaurantReservation = model('RestaurantReservation', (() => {
+  const s = new Schema({
+    business: oid('Business', { required: true, index: true }),
+
+    reference: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+
+    customerInfo: {
+      name: { type: String, required: true, trim: true, maxlength: 120 },
+      email: { type: String, required: true, trim: true, lowercase: true },
+      phone: { type: String, required: true, trim: true, maxlength: 30 },
+      note: { type: String, trim: true, maxlength: 1000, default: '' },
+    },
+
+    partySize: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 50,
+    },
+
+    localDate: {
+      type: String,
+      required: true,
+      match: DATE_PATTERN,
+    },
+
+    startTime: {
+      type: String,
+      required: true,
+      match: TIME_PATTERN,
+    },
+
+    timezone: {
+      type: String,
+      required: true,
+      default: 'Africa/Lagos',
+    },
+
+    status: {
+      type: String,
+      enum: ['pending', 'confirmed', 'declined', 'cancelled', 'completed', 'no_show'],
+      default: 'pending',
+      index: true,
+    },
+
+    source: {
+      type: String,
+      enum: ['storefront', 'manual'],
+      default: 'storefront',
+    },
+
+    history: [{
+      at: { type: Date, default: Date.now },
+      actor: oid('User'),
+      action: String,
+      note: String,
+    }],
+  }, opts);
+
+  s.index({ business: 1, localDate: 1, startTime: 1 });
+  s.index({ business: 1, status: 1, createdAt: -1 });
+
+  return s;
+})());
+
 const itemSchema = new Schema({
   product: oid('Product'),
   name: String,

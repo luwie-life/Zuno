@@ -358,6 +358,15 @@ const NAV = [
   { to: '/app/products', label: 'Products', icon: Package, module: 'commerce', perm: 'products.write', alsoRead: true, group: 'Manage' },
   { to: '/app/orders', label: 'Orders', icon: ShoppingBag, module: 'commerce', perm: 'orders.write', group: 'Manage' },
   { to: '/app/menu', label: 'Menu', icon: UtensilsCrossed, module: 'menu', perm: 'menu.read', group: 'Manage' },
+  {
+  to: '/app/restaurant-reservations',
+  label: 'Reservations',
+  icon: CalendarDays,
+  module: 'menu',
+  perm: 'menu.read',
+  feature: 'bookings',
+  group: 'Manage',
+},
   { to: '/app/services', label: 'Services', icon: Wrench, module: 'services', perm: 'services.read', feature: 'services', group: 'Manage' },
   {
   to: '/app/portfolio',

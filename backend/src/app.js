@@ -33,6 +33,7 @@ import portfolio from './routes/portfolio.js';
 import menu from './routes/menu.js';
 import media from './routes/media.js';
 import seo from './routes/seo.js';
+import restaurantReservations from './routes/restaurantReservations.js';
 
 export function createApp() {
   const app = express();
@@ -137,6 +138,7 @@ export function createApp() {
   // Portfolio management.
   app.use('/api/portfolio', portfolio);
   app.use('/api/menu', menu);
+  app.use('/api/restaurant-reservations', restaurantReservations);
 
   app.use('/api/pos', pos);
   app.use('/api/inventory', inventory);

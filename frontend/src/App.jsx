@@ -141,6 +141,9 @@ const NewBusiness = lazy(() =>
 const GuidedStorefrontSetup = lazy(() =>
   import('./pages/app/GuidedStorefrontSetup.jsx')
 );
+const RestaurantReservations = lazy(() =>
+  import('./pages/app/RestaurantReservations.jsx')
+);
 const Products = lazy(() => import('./pages/app/Products.jsx'));
 const Menu = lazy(() => import('./pages/app/Menu.jsx'));
 const Services = lazy(() => import('./pages/app/Services.jsx'));
@@ -357,6 +360,8 @@ export default function App() {
             <Route path="pos" element={<POS />} />
             <Route path="pos/sales" element={<Sales />} />
             <Route path="portfolio" element={<Portfolio />} />
+            <Route path="restaurant-reservations" element={<RestaurantReservations />}
+/>
             <Route
               path="pos/sales/:id"
               element={<Navigate to="/app/pos/sales" replace />}
