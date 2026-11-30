@@ -15,6 +15,30 @@
 
 export const STOREFRONT_VERSION = 4;
 
+
+import {
+  STOREFRONT_VERSION as STOREFRONT_V5_VERSION,
+  BUSINESS_TYPES as BUSINESS_TYPES_V5,
+  BUSINESS_CAPABILITIES as BUSINESS_CAPABILITIES_V5,
+  SECTION_TYPES as SECTION_TYPES_V5,
+  BLOCK_TYPES as BLOCK_TYPES_V5,
+  DATA_SOURCE_TYPES as DATA_SOURCE_TYPES_V5,
+  ACTION_TYPES as ACTION_TYPES_V5,
+  THEME_DEFAULTS as THEME_DEFAULTS_V5,
+  STOREFRONT_DEFAULTS as STOREFRONT_DEFAULTS_V5,
+  normalizeBusinessType as normalizeBusinessTypeV5,
+  getBusinessCapabilities as getBusinessCapabilitiesV5,
+  normalizeTheme as normalizeThemeV5,
+  normalizeBlock as normalizeBlockV5,
+  normalizeDataSource as normalizeDataSourceV5,
+  normalizeSection as normalizeSectionV5,
+  normalizePage as normalizePageV5,
+  normalizeNavigationItem as normalizeNavigationItemV5,
+  normalizeStorefront as normalizeStorefrontV5,
+  createDefaultStorefront as createDefaultStorefrontV5,
+} from '@shared/storefront/contract.js';
+
+
 export const ELEMENT_TYPES = Object.freeze([
   'heading', 'text', 'button', 'image', 'spacer', 'divider',
   'columns', 'grid', 'gallery', 'icon', 'video',
@@ -1212,3 +1236,31 @@ export function moveArrayItem(items, fromIndex, toIndex) {
 
   return result;
 }
+
+
+/* =========================================================
+   SHARED V5 CONTRACT BRIDGE
+   V4 exports remain available during migration.
+========================================================= */
+
+export {
+  STOREFRONT_V5_VERSION,
+  BUSINESS_TYPES_V5,
+  BUSINESS_CAPABILITIES_V5,
+  SECTION_TYPES_V5,
+  BLOCK_TYPES_V5,
+  DATA_SOURCE_TYPES_V5,
+  ACTION_TYPES_V5,
+  THEME_DEFAULTS_V5,
+  STOREFRONT_DEFAULTS_V5,
+  normalizeBusinessTypeV5,
+  getBusinessCapabilitiesV5,
+  normalizeThemeV5,
+  normalizeBlockV5,
+  normalizeDataSourceV5,
+  normalizeSectionV5,
+  normalizePageV5,
+  normalizeNavigationItemV5,
+  normalizeStorefrontV5,
+  createDefaultStorefrontV5,
+};
