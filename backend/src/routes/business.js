@@ -668,8 +668,26 @@ r.post(
       b.storefront = {};
     }
 
-    b.storePublished = publish;
-    b.storefront.status = publish ? 'published' : 'draft';
+b.storePublished = publish;
+b.storefront.status = publish ? 'published' : 'draft';
+
+const currentConfig =
+  b.storefront.config?.toObject?.() ||
+  b.storefront.config ||
+  {};
+
+if (Number(currentConfig.version) === 5) {
+  b.storefront.config = normalizeStorefrontV5({
+    ...currentConfig,
+    publishing: {
+      ...currentConfig.publishing,
+      status: publish ? 'published' : 'draft',
+      publishedAt: publish
+        ? currentConfig.publishing?.publishedAt || new Date().toISOString()
+        : null,
+    },
+  });
+}
 
     await b.save();
 
