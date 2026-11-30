@@ -1,14 +1,37 @@
+
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
-import { Business, Product, Category, Order, Payment, Service, Booking, MenuCategory, MenuItem } from '../models/index.js';
+import {
+  Business,
+  Product,
+  Category,
+  Order,
+  Payment,
+  Service,
+  Booking,
+  MenuCategory,
+  MenuItem,
+  RestaurantReservation,
+} from '../models/index.js';
 import { asyncH, notFound, bad } from '../lib/errors.js';
-import { parse, z, objectId, phone, escapeRegex, pageParams } from '../lib/validate.js';
+import {
+  parse,
+  z,
+  objectId,
+  phone,
+  escapeRegex,
+  pageParams,
+} from '../lib/validate.js';
 import { getAccess } from '../services/subscriptions.js';
 import { createOnlineOrder } from '../services/orders.js';
 import { verifyAndApply } from '../services/payments.js';
 import { businessModulesFor } from '../lib/businessModules.js';
 import { featureAllowed } from '../lib/subscriptionRules.js';
-import { createBookingRequest, listAvailableTimes } from '../services/bookingOperations.js';
+import {
+  createBookingRequest,
+  listAvailableTimes,
+} from '../services/bookingOperations.js';
+import { newReference } from '../lib/tokens.js';
 
 const r = Router();
 
@@ -47,6 +70,7 @@ async function liveStore(slug) {
 
   return {
     b,
+
     accepting:
       hasCommerce &&
       access &&
@@ -57,11 +81,23 @@ async function liveStore(slug) {
       access &&
       featureAllowed(plan, 'services') &&
       featureAllowed(plan, 'bookings'),
+
     acceptingMenu: hasMenu && access,
+
+    acceptingReservations:
+      hasMenu &&
+      access &&
+      featureAllowed(plan, 'bookings'),
   };
 }
 
-const publicBiz = (b, accepting, acceptingServices, acceptingMenu) => ({
+const publicBiz = (
+  b,
+  accepting,
+  acceptingServices,
+  acceptingMenu,
+  acceptingReservations
+) => ({
   name: b.name,
   slug: b.slug,
   businessType: b.businessType,
@@ -83,18 +119,21 @@ const publicBiz = (b, accepting, acceptingServices, acceptingMenu) => ({
   weeklyHours: b.weeklyHours,
   storePolicies: b.storePolicies,
   faqs: b.faqs,
-storefront: {
-  templateId: b.storefront?.templateId || '',
-  appearance: b.storefront?.appearance || {},
-  config: b.storefront?.config || {},
-  guided: b.storefront?.guided || {},
-  status: b.storefront?.status || 'draft',
-},
+
+  storefront: {
+    templateId: b.storefront?.templateId || '',
+    appearance: b.storefront?.appearance || {},
+    config: b.storefront?.config || {},
+    guided: b.storefront?.guided || {},
+    status: b.storefront?.status || 'draft',
+  },
+
   deliveryFee: b.deliveryFee,
   timezone: b.timezone || 'Africa/Lagos',
   acceptingOrders: accepting,
   acceptingServices,
   acceptingMenu,
+  acceptingReservations,
 });
 
 const publicProduct = (p) => ({
@@ -128,11 +167,25 @@ function requireCommerce(accepting) {
   }
 }
 
+// Public storefront information.
 r.get('/:slug', asyncH(async (req, res) => {
-  const { b, accepting, acceptingServices, acceptingMenu } = await liveStore(req.params.slug);
+  const {
+    b,
+    accepting,
+    acceptingServices,
+    acceptingMenu,
+    acceptingReservations,
+  } = await liveStore(req.params.slug);
 
   res.json({
-    business: publicBiz(b, accepting, acceptingServices, acceptingMenu),
+    business: publicBiz(
+      b,
+      accepting,
+      acceptingServices,
+      acceptingMenu,
+      acceptingReservations
+    ),
+
     categories: accepting
       ? await Category.find({ business: b._id })
           .select('name')
@@ -141,25 +194,43 @@ r.get('/:slug', asyncH(async (req, res) => {
   });
 }));
 
+// Public restaurant menu.
 r.get('/:slug/menu', asyncH(async (req, res) => {
   const { b, acceptingMenu } = await liveStore(req.params.slug);
-  if (!acceptingMenu) throw notFound('Restaurant menu is not available for this business.');
 
-  const categories = await MenuCategory.find({ business: b._id, published: true })
+  if (!acceptingMenu) {
+    throw notFound('Restaurant menu is not available for this business.');
+  }
+
+  const categories = await MenuCategory.find({
+    business: b._id,
+    published: true,
+  })
     .sort({ sortOrder: 1, name: 1 })
     .select('name description sortOrder')
     .lean();
+
   const categoryIds = categories.map((category) => category._id);
+
   const items = categoryIds.length
     ? await MenuItem.find({
-      business: b._id,
-      category: { $in: categoryIds },
-      published: true,
-      available: true,
-    }).sort({ sortOrder: 1, name: 1 }).select('category name description price imageUrl sortOrder').lean()
+        business: b._id,
+        category: { $in: categoryIds },
+        published: true,
+        available: true,
+      })
+        .sort({ sortOrder: 1, name: 1 })
+        .select('category name description price imageUrl sortOrder')
+        .lean()
     : [];
-  const byCategory = new Map(categories.map((category) => [String(category._id), []]));
-  for (const item of items) byCategory.get(String(item.category))?.push(item);
+
+  const byCategory = new Map(
+    categories.map((category) => [String(category._id), []])
+  );
+
+  for (const item of items) {
+    byCategory.get(String(item.category))?.push(item);
+  }
 
   res.json({
     categories: categories.map((category) => ({
@@ -169,6 +240,7 @@ r.get('/:slug/menu', asyncH(async (req, res) => {
   });
 }));
 
+// Public service listing.
 r.get('/:slug/services', asyncH(async (req, res) => {
   const { b, acceptingServices } = await liveStore(req.params.slug);
 
@@ -188,6 +260,7 @@ r.get('/:slug/services', asyncH(async (req, res) => {
   });
 }));
 
+// Public service availability.
 r.get('/:slug/services/:id/availability', asyncH(async (req, res) => {
   const { b, acceptingServices } = await liveStore(req.params.slug);
 
@@ -208,6 +281,7 @@ r.get('/:slug/services/:id/availability', asyncH(async (req, res) => {
   }
 
   const date = String(req.query.date || '');
+
   const times = await listAvailableTimes({
     business: b,
     service,
@@ -221,6 +295,7 @@ r.get('/:slug/services/:id/availability', asyncH(async (req, res) => {
   });
 }));
 
+// Public service booking request.
 r.post('/:slug/bookings', checkoutLimiter, asyncH(async (req, res) => {
   const { b, acceptingServices } = await liveStore(req.params.slug);
 
@@ -232,6 +307,7 @@ r.post('/:slug/bookings', checkoutLimiter, asyncH(async (req, res) => {
     serviceId: objectId,
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     startTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+
     customer: z.object({
       name: z.string().trim().min(2).max(120),
       email: z.string().trim().email().max(200),
@@ -261,6 +337,116 @@ r.post('/:slug/bookings', checkoutLimiter, asyncH(async (req, res) => {
   });
 }));
 
+// Public restaurant table reservation request.
+r.post('/:slug/reservations', checkoutLimiter, asyncH(async (req, res) => {
+  const { b, acceptingReservations } = await liveStore(req.params.slug);
+
+  if (!acceptingReservations) {
+    throw bad(
+      'This restaurant is not accepting table reservations right now.'
+    );
+  }
+
+  const body = parse(z.object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+
+    startTime: z.string().regex(
+      /^(?:[01]\d|2[0-3]):[0-5]\d$/
+    ),
+
+    partySize: z.number().int().min(1).max(50),
+
+    customer: z.object({
+      name: z.string().trim().min(2).max(120),
+      email: z.string().trim().email().max(200),
+      phone,
+      note: z.string().trim().max(1000).optional(),
+    }),
+  }), req.body);
+
+  // Reject impossible calendar dates such as 2026-02-31.
+  const [year, month, day] = body.date.split('-').map(Number);
+  const parsedDate = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    parsedDate.getUTCFullYear() !== year ||
+    parsedDate.getUTCMonth() !== month - 1 ||
+    parsedDate.getUTCDate() !== day
+  ) {
+    throw bad('Please provide a valid reservation date.');
+  }
+
+  const timezone = b.timezone || 'Africa/Lagos';
+
+  let localNow;
+
+  try {
+    localNow = Object.fromEntries(
+      new Intl.DateTimeFormat('en', {
+        timeZone: timezone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+      })
+        .formatToParts(new Date())
+        .map((part) => [part.type, part.value])
+    );
+  } catch {
+    throw bad('The restaurant timezone is not configured correctly.');
+  }
+
+  const today = `${localNow.year}-${localNow.month}-${localNow.day}`;
+  const currentTime = `${localNow.hour}:${localNow.minute}`;
+
+  if (
+    body.date < today ||
+    (body.date === today && body.startTime <= currentTime)
+  ) {
+    throw bad('Please choose a future reservation date and time.');
+  }
+
+  const reservation = await RestaurantReservation.create({
+    business: b._id,
+
+    reference: newReference('RSV'),
+
+    customerInfo: {
+      name: body.customer.name,
+      email: body.customer.email.toLowerCase(),
+      phone: body.customer.phone,
+      note: body.customer.note || '',
+    },
+
+    partySize: body.partySize,
+    localDate: body.date,
+    startTime: body.startTime,
+    timezone,
+
+    status: 'pending',
+    source: 'storefront',
+
+    history: [{
+      action: 'requested',
+      note: 'Reservation requested through the online storefront.',
+    }],
+  });
+
+  res.status(201).json({
+    reservation: {
+      reference: reservation.reference,
+      status: reservation.status,
+      date: reservation.localDate,
+      startTime: reservation.startTime,
+      partySize: reservation.partySize,
+      timezone: reservation.timezone,
+    },
+  });
+}));
+
+// Public service booking lookup.
 r.post('/:slug/bookings/lookup', checkoutLimiter, asyncH(async (req, res) => {
   const { b, acceptingServices } = await liveStore(req.params.slug);
 
@@ -286,6 +472,7 @@ r.post('/:slug/bookings/lookup', checkoutLimiter, asyncH(async (req, res) => {
   res.json({ booking });
 }));
 
+// Public product listing.
 r.get('/:slug/products', asyncH(async (req, res) => {
   const { b, accepting } = await liveStore(req.params.slug);
 
@@ -323,6 +510,7 @@ r.get('/:slug/products', asyncH(async (req, res) => {
   });
 }));
 
+// Public product detail.
 r.get('/:slug/products/:id', asyncH(async (req, res) => {
   const { b, accepting } = await liveStore(req.params.slug);
 
@@ -344,6 +532,7 @@ r.get('/:slug/products/:id', asyncH(async (req, res) => {
   });
 }));
 
+// Product checkout.
 r.post('/:slug/checkout', checkoutLimiter, asyncH(async (req, res) => {
   const { b, accepting } = await liveStore(req.params.slug);
 
@@ -361,6 +550,7 @@ r.post('/:slug/checkout', checkoutLimiter, asyncH(async (req, res) => {
       name: z.string().trim().min(2).max(120),
       email: z.string().trim().email(),
       phone,
+
       address: z.object({
         line: z.string().trim().min(3).max(200),
         city: z.string().trim().min(2).max(80),
@@ -408,11 +598,13 @@ r.get('/:slug/orders/verify', asyncH(async (req, res) => {
 
   res.json({
     result: out.result,
+
     order: {
       ref: order.ref,
       paymentStatus: order.paymentStatus,
       fulfilmentStatus: order.fulfilmentStatus,
       total: order.total,
+
       items: order.items.map((i) => ({
         name: i.name,
         qty: i.qty,
@@ -422,6 +614,7 @@ r.get('/:slug/orders/verify', asyncH(async (req, res) => {
   });
 }));
 
+// Public order lookup.
 r.post('/:slug/orders/lookup', checkoutLimiter, asyncH(async (req, res) => {
   const { b, accepting } = await liveStore(req.params.slug);
 
