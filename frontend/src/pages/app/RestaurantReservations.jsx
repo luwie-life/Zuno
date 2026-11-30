@@ -10,7 +10,7 @@ import {
   X,
 } from 'lucide-react';
 import { api, qs } from '../../lib/api.js';
-import { naira, label } from '../../lib/format.js';
+import { label } from '../../lib/format.js';
 import {
   Badge,
   Card,

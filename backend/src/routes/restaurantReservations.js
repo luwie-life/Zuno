@@ -9,7 +9,6 @@ import {
   requireFeature,
   requireModule,
 } from '../middleware/auth.js';
-import { newReference } from '../lib/tokens.js';
 import { audit } from '../services/audit.js';
 
 const r = Router();
