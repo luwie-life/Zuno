@@ -627,11 +627,53 @@ export function AppLayout() {
                     <p className="mb-2 text-[9px] font-bold uppercase tracking-[0.18em] text-[#89968D]">
                       {group}
                     </p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {groupItems.map((n) => (
-                        <Item key={n.to} n={n} />
-                      ))}
-                    </div>
+
+<div className="grid grid-cols-2 gap-2">
+  {groupItems.map((n) => {
+    const locked = n.feature && !hasFeature(n.feature);
+
+    return (
+      <NavLink
+        key={n.to}
+        to={n.to}
+        end={n.end}
+        className={({ isActive }) =>
+          cx(
+            'group flex min-h-[76px] min-w-0 flex-col items-start justify-center gap-2 rounded-2xl border px-3 py-3 transition-all duration-200',
+            isActive
+              ? 'border-[#C9DFCE] bg-[#E7F2EA] text-[#174D35]'
+              : 'border-[#E5EAE3] bg-white text-[#34483B] hover:border-[#C9DFCE] hover:bg-[#F1F7F1]'
+          )
+        }
+      >
+        {({ isActive }) => (
+          <>
+            <div className="flex w-full items-center justify-between">
+              <n.icon
+                className={cx(
+                  'h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-105',
+                  isActive ? 'text-[#174D35]' : 'text-[#718078]'
+                )}
+                aria-hidden
+              />
+              {locked && (
+                <Lock
+                  className="h-3.5 w-3.5 text-[#89968D]"
+                  aria-label="Not in your plan"
+                />
+              )}
+            </div>
+
+            <span className="text-left text-xs font-semibold leading-tight">
+              {n.label}
+            </span>
+          </>
+        )}
+      </NavLink>
+    );
+  })}
+</div>
+
                   </section>
                 );
               })}
