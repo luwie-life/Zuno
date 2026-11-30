@@ -13,6 +13,7 @@ import {
   MenuItem,
   RestaurantReservation,
 } from '../models/index.js';
+import PortfolioProject from '../models/PortfolioProject.js';
 import { asyncH, notFound, bad } from '../lib/errors.js';
 import {
   parse,
@@ -166,6 +167,45 @@ function requireCommerce(accepting) {
     throw notFound('Product shopping is not available for this business.');
   }
 }
+
+// Public portfolio projects.
+r.get('/:slug/portfolio', asyncH(async (req, res) => {
+  const { b, acceptingServices } = await liveStore(req.params.slug);
+
+  if (!acceptingServices) {
+    throw notFound('Portfolio is not available for this business.');
+  }
+
+  const { page, limit, skip } = pageParams(req.query);
+
+  const filter = {
+    business: b._id,
+    published: true,
+  };
+
+  const [projects, total] = await Promise.all([
+    PortfolioProject.find(filter)
+      .sort({ featured: -1, sortOrder: 1, createdAt: -1 })
+      .skip(skip)
+      .limit(limit)
+      .select(
+        'title slug summary description category coverImage galleryImages servicesProvided tags client projectDate externalUrl featured'
+      )
+      .lean(),
+
+    PortfolioProject.countDocuments(filter),
+  ]);
+
+  res.json({
+    items: projects.map((project) => ({
+      id: project._id,
+      ...project,
+    })),
+    total,
+    page,
+    limit,
+  });
+}));
 
 // Public storefront information.
 r.get('/:slug', asyncH(async (req, res) => {
