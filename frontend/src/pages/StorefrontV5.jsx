@@ -391,7 +391,7 @@ function Section({ section, context }) {
           color={context.color}
           theme={context.theme}
         />
-      )}
+      ))},
     </div>
   );
 
