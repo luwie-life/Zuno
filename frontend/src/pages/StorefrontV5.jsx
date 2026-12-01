@@ -63,6 +63,7 @@ function Block({ block, storeBase, color, theme }) {
   if (!block || block.enabled === false) return null;
 
   const settings = block.settings || {};
+
   const style = {
     color: settings.color || undefined,
     textAlign: settings.align || undefined,
@@ -84,7 +85,10 @@ function Block({ block, storeBase, color, theme }) {
 
     case 'text':
       return (
-        <p className="whitespace-pre-line text-sm leading-7 md:text-base" style={style}>
+        <p
+          className="whitespace-pre-line text-sm leading-7 md:text-base"
+          style={style}
+        >
           {settings.text || settings.content || ''}
         </p>
       );
@@ -117,13 +121,26 @@ function Block({ block, storeBase, color, theme }) {
       return <hr style={{ borderColor: theme.colors.border }} />;
 
     case 'spacer':
-      return <div aria-hidden="true" style={{ height: Math.min(240, Math.max(8, Number(settings.height) || 32)) }} />;
+      return (
+        <div
+          aria-hidden="true"
+          style={{
+            height: Math.min(
+              240,
+              Math.max(8, Number(settings.height) || 32)
+            ),
+          }}
+        />
+      );
 
     case 'badge':
       return (
         <span
           className="inline-flex rounded-full px-3 py-1 text-xs font-semibold"
-          style={{ background: theme.colors.surface, color: theme.colors.text }}
+          style={{
+            background: theme.colors.surface,
+            color: theme.colors.text,
+          }}
         >
           {settings.label || settings.text || ''}
         </span>
@@ -132,7 +149,10 @@ function Block({ block, storeBase, color, theme }) {
     case 'link':
       return (
         <Action
-          action={{ type: settings.action || 'navigate', target: settings.target }}
+          action={{
+            type: settings.action || 'navigate',
+            target: settings.target,
+          }}
           storeBase={storeBase}
           color={color}
         >
@@ -164,7 +184,11 @@ function Block({ block, storeBase, color, theme }) {
 
 function ProductGrid({ items, context }) {
   if (!items.length) {
-    return <p className="text-sm text-muted">Products will appear here when available.</p>;
+    return (
+      <p className="text-sm text-muted">
+        Products will appear here when available.
+      </p>
+    );
   }
 
   return (
@@ -207,7 +231,10 @@ function ProductGrid({ items, context }) {
             <button
               type="button"
               className="mt-3 rounded-full border px-3 py-2 text-xs font-semibold"
-              style={{ borderColor: context.color, color: context.color }}
+              style={{
+                borderColor: context.color,
+                color: context.color,
+              }}
               disabled={!product.inStock || !context.biz.acceptingOrders}
               onClick={() => context.cart?.add?.(product)}
             >
@@ -222,7 +249,11 @@ function ProductGrid({ items, context }) {
 
 function ServiceGrid({ items, context }) {
   if (!items.length) {
-    return <p className="text-sm text-muted">Services will appear here when available.</p>;
+    return (
+      <p className="text-sm text-muted">
+        Services will appear here when available.
+      </p>
+    );
   }
 
   return (
@@ -236,12 +267,20 @@ function ServiceGrid({ items, context }) {
           <p className="text-xs uppercase tracking-wider text-muted">
             {service.category || 'Service'}
           </p>
-          <h3 className="mt-2 text-xl font-semibold">{service.name}</h3>
+
+          <h3 className="mt-2 text-xl font-semibold">
+            {service.name}
+          </h3>
+
           {service.description && (
-            <p className="mt-3 text-sm leading-6 text-muted">{service.description}</p>
+            <p className="mt-3 text-sm leading-6 text-muted">
+              {service.description}
+            </p>
           )}
+
           <div className="mt-5 flex items-center justify-between gap-3">
             <strong>{naira(service.price)}</strong>
+
             <Link
               to={`${context.storeBase}/services/${service.id}`}
               className="rounded-full px-4 py-2 text-sm font-semibold text-white"
@@ -258,14 +297,21 @@ function ServiceGrid({ items, context }) {
 
 function MenuCategories({ categories, context }) {
   if (!categories.length) {
-    return <p className="text-sm text-muted">The menu will appear here when available.</p>;
+    return (
+      <p className="text-sm text-muted">
+        The menu will appear here when available.
+      </p>
+    );
   }
 
   return (
     <div className="space-y-8">
       {categories.map((category) => (
         <section key={category._id || category.id}>
-          <h3 className="mb-4 text-xl font-semibold">{category.name}</h3>
+          <h3 className="mb-4 text-xl font-semibold">
+            {category.name}
+          </h3>
+
           <div className="grid gap-4 md:grid-cols-2">
             {(category.items || []).map((item) => (
               <article
@@ -281,12 +327,19 @@ function MenuCategories({ categories, context }) {
                     loading="lazy"
                   />
                 )}
+
                 <div className="min-w-0 flex-1">
                   <h4 className="font-semibold">{item.name}</h4>
+
                   {item.description && (
-                    <p className="mt-1 text-sm text-muted">{item.description}</p>
+                    <p className="mt-1 text-sm text-muted">
+                      {item.description}
+                    </p>
                   )}
-                  <p className="mt-2 font-bold">{naira(item.price)}</p>
+
+                  <p className="mt-2 font-bold">
+                    {naira(item.price)}
+                  </p>
                 </div>
               </article>
             ))}
@@ -300,56 +353,143 @@ function MenuCategories({ categories, context }) {
 function DataSection({ section, context }) {
   const source = section.dataSource;
   const type = source?.type || '';
-  const limit = Math.min(100, Math.max(1, Number(source?.limit) || 8));
+  const limit = Math.min(
+    100,
+    Math.max(1, Number(source?.limit) || 8)
+  );
 
   const endpoint = useMemo(() => {
     switch (type) {
       case 'products':
         return `/store/${context.slug}/products?limit=${limit}`;
+
+      case 'product-categories':
+        return `/store/${context.slug}`;
+
       case 'services':
         return `/store/${context.slug}/services`;
+
       case 'projects':
         return `/store/${context.slug}/portfolio`;
+
       case 'menu-categories':
       case 'menu-items':
         return `/store/${context.slug}/menu`;
+
       default:
         return '';
     }
   }, [type, context.slug, limit]);
 
   const { data, loading, error } = useApi(
-    () => endpoint ? api(endpoint, { auth: false }) : Promise.resolve(null),
+    () =>
+      endpoint
+        ? api(endpoint, { auth: false })
+        : Promise.resolve(null),
     [endpoint]
   );
 
-  if (loading) return <p className="py-6 text-sm text-muted">Loading…</p>;
-  if (error) return <p className="py-6 text-sm text-muted">This content is temporarily unavailable.</p>;
+  if (loading) {
+    return <p className="py-6 text-sm text-muted">Loading…</p>;
+  }
+
+  if (error) {
+    return (
+      <p className="py-6 text-sm text-muted">
+        This content is temporarily unavailable.
+      </p>
+    );
+  }
 
   if (type === 'products') {
-    return <ProductGrid items={(data?.items || []).slice(0, limit)} context={context} />;
+    return (
+      <ProductGrid
+        items={(data?.items || []).slice(0, limit)}
+        context={context}
+      />
+    );
+  }
+
+  if (type === 'product-categories') {
+    const categories = (data?.categories || []).slice(0, limit);
+
+    if (!categories.length) {
+      return (
+        <p className="text-sm text-muted">
+          Product collections will appear here when available.
+        </p>
+      );
+    }
+
+    return (
+      <div className="flex flex-wrap gap-3">
+        {categories.map((category) => (
+          <Link
+            key={category._id}
+            to={`${context.storeBase}/products?category=${category._id}`}
+            className="rounded-full border px-5 py-3 text-sm font-medium transition hover:opacity-70"
+            style={{ borderColor: context.theme.colors.border }}
+          >
+            {category.name}
+          </Link>
+        ))}
+      </div>
+    );
   }
 
   if (type === 'services') {
-    return <ServiceGrid items={(data?.items || []).slice(0, limit)} context={context} />;
+    return (
+      <ServiceGrid
+        items={(data?.items || []).slice(0, limit)}
+        context={context}
+      />
+    );
   }
 
   if (type === 'menu-categories' || type === 'menu-items') {
-    return <MenuCategories categories={(data?.categories || []).slice(0, limit)} context={context} />;
+    return (
+      <MenuCategories
+        categories={(data?.categories || []).slice(0, limit)}
+        context={context}
+      />
+    );
   }
 
   if (type === 'projects') {
     const projects = (data?.items || []).slice(0, limit);
+
+    if (!projects.length) {
+      return (
+        <p className="text-sm text-muted">
+          Projects will appear here when available.
+        </p>
+      );
+    }
+
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         {projects.map((project) => (
-          <article key={project.id} className="overflow-hidden rounded-[var(--store-radius)] border">
+          <article
+            key={project.id}
+            className="overflow-hidden rounded-[var(--store-radius)] border"
+          >
             {project.coverImage && (
-              <img src={project.coverImage} alt={project.title} className="aspect-[4/3] w-full object-cover" loading="lazy" />
+              <img
+                src={project.coverImage}
+                alt={project.title}
+                className="aspect-[4/3] w-full object-cover"
+                loading="lazy"
+              />
             )}
+
             <div className="p-4">
               <h3 className="font-semibold">{project.title}</h3>
-              {project.summary && <p className="mt-2 text-sm text-muted">{project.summary}</p>}
+
+              {project.summary && (
+                <p className="mt-2 text-sm text-muted">
+                  {project.summary}
+                </p>
+              )}
             </div>
           </article>
         ))}
@@ -377,7 +517,10 @@ function Section({ section, context }) {
 
   const heading = settings.heading || settings.title || '';
   const description = settings.description || settings.subtitle || '';
-  const blocks = (section.blocks || []).filter((block) => block.enabled !== false);
+
+  const blocks = (section.blocks || []).filter(
+    (block) => block.enabled !== false
+  );
 
   const sectionContent = section.dataSource ? (
     <DataSection section={section} context={context} />
@@ -391,13 +534,16 @@ function Section({ section, context }) {
           color={context.color}
           theme={context.theme}
         />
-      ))},
+      ))}
     </div>
   );
 
   if (type === 'announcement') {
     return (
-      <div className="px-4 py-3 text-center text-sm font-medium" style={{ background: context.theme.colors.surface }}>
+      <div
+        className="px-4 py-3 text-center text-sm font-medium"
+        style={{ background: context.theme.colors.surface }}
+      >
         {settings.text || settings.heading || ''}
       </div>
     );
@@ -425,18 +571,34 @@ function Section({ section, context }) {
               {settings.eyebrow}
             </p>
           )}
+
           <h1 className="text-4xl font-bold leading-tight md:text-6xl">
             {settings.heading || context.biz.name}
           </h1>
-          {description && <p className="max-w-2xl text-base leading-7 opacity-80">{description}</p>}
+
+          {description && (
+            <p className="max-w-2xl text-base leading-7 opacity-80">
+              {description}
+            </p>
+          )}
+
           <div className="flex flex-wrap gap-3">
             {primary.label && (
-              <Action action={primary} storeBase={context.storeBase} color={context.color}>
+              <Action
+                action={primary}
+                storeBase={context.storeBase}
+                color={context.color}
+              >
                 {primary.label}
               </Action>
             )}
+
             {secondary.label && (
-              <Action action={secondary} storeBase={context.storeBase} color={context.color}>
+              <Action
+                action={secondary}
+                storeBase={context.storeBase}
+                color={context.color}
+              >
                 {secondary.label}
               </Action>
             )}
@@ -448,28 +610,62 @@ function Section({ section, context }) {
 
   if (type === 'image-text') {
     const image = settings.image || '';
+
     return (
       <section className="grid items-center gap-8 md:grid-cols-2">
-        {image && <img src={image} alt={settings.imageAlt || heading} className="max-h-[520px] w-full rounded-[var(--store-radius)] object-cover" loading="lazy" />}
+        {image && (
+          <img
+            src={image}
+            alt={settings.imageAlt || heading}
+            className="max-h-[520px] w-full rounded-[var(--store-radius)] object-cover"
+            loading="lazy"
+          />
+        )}
+
         <div className="space-y-4">
           {heading && <h2 className="text-3xl font-bold">{heading}</h2>}
-          {description && <p className="whitespace-pre-line text-sm leading-7 text-muted">{description}</p>}
+
+          {description && (
+            <p className="whitespace-pre-line text-sm leading-7 text-muted">
+              {description}
+            </p>
+          )}
+
           {sectionContent}
         </div>
       </section>
     );
   }
 
-  if (type === 'call-to-action' || type === 'booking-cta' || type === 'reservation-cta') {
+  if (
+    type === 'call-to-action' ||
+    type === 'booking-cta' ||
+    type === 'reservation-cta'
+  ) {
     const target =
-      type === 'booking-cta' ? '/services' :
-      type === 'reservation-cta' ? '/reservations' :
-      settings.buttonTarget || '/contact';
+      type === 'booking-cta'
+        ? '/services'
+        : type === 'reservation-cta'
+          ? '/reservations'
+          : settings.buttonTarget || '/contact';
 
     return (
-      <section className="rounded-[var(--store-radius)] px-6 py-10 md:px-10" style={{ background: context.theme.colors.surface }}>
-        {heading && <h2 className="text-2xl font-bold md:text-3xl">{heading}</h2>}
-        {description && <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">{description}</p>}
+      <section
+        className="rounded-[var(--store-radius)] px-6 py-10 md:px-10"
+        style={{ background: context.theme.colors.surface }}
+      >
+        {heading && (
+          <h2 className="text-2xl font-bold md:text-3xl">
+            {heading}
+          </h2>
+        )}
+
+        {description && (
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">
+            {description}
+          </p>
+        )}
+
         <div className="mt-6">
           <Action
             action={{ type: 'navigate', target }}
@@ -487,10 +683,20 @@ function Section({ section, context }) {
     <section className="space-y-5">
       {(heading || description) && (
         <header>
-          {heading && <h2 className="text-2xl font-bold tracking-tight md:text-3xl">{heading}</h2>}
-          {description && <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">{description}</p>}
+          {heading && (
+            <h2 className="text-2xl font-bold tracking-tight md:text-3xl">
+              {heading}
+            </h2>
+          )}
+
+          {description && (
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-muted">
+              {description}
+            </p>
+          )}
         </header>
       )}
+
       {sectionContent}
     </section>
   );
@@ -499,21 +705,32 @@ function Section({ section, context }) {
 export function StorefrontV5({ pageSlug = 'home' }) {
   const outlet = useOutletContext() || {};
   const biz = outlet.biz || {};
+
   const storefront = useMemo(
-    () => normalizeStorefrontV5(biz.storefront?.config || biz.storefront || {}),
+    () =>
+      normalizeStorefrontV5(
+        biz.storefront?.config || biz.storefront || {}
+      ),
     [biz.storefront]
   );
 
   const pages = storefront.pages || [];
+
   const slug = String(pageSlug || 'home').replace(/^\/+|\/+$/g, '');
+
   const page = pages.find((item) => {
     const path = String(item.slug || '').replace(/^\/+|\/+$/g, '');
-    return path === slug || (slug === 'home' && (path === '' || item.type === 'home'));
+
+    return (
+      path === slug ||
+      (slug === 'home' && (path === '' || item.type === 'home'))
+    );
   });
 
   const theme = storefront.theme;
   const color = theme.colors.primary;
   const storeBase = outlet.storeBase || `/store/${biz.slug || ''}`;
+
   const capabilities = getBusinessCapabilitiesV5(biz.businessType);
 
   const context = {
@@ -549,8 +766,17 @@ export function StorefrontV5({ pageSlug = 'home' }) {
     return (
       <div className="mx-auto max-w-2xl py-20 text-center">
         <h1 className="text-3xl font-bold">Page not found</h1>
-        <p className="mt-3 text-sm text-muted">This page is not available.</p>
-        <Link to={storeBase || '/'} className="mt-6 inline-block underline">Back to home</Link>
+
+        <p className="mt-3 text-sm text-muted">
+          This page is not available.
+        </p>
+
+        <Link
+          to={storeBase || '/'}
+          className="mt-6 inline-block underline"
+        >
+          Back to home
+        </Link>
       </div>
     );
   }
@@ -567,24 +793,53 @@ export function StorefrontV5({ pageSlug = 'home' }) {
         '--store-content-width': contentWidth,
       }}
     >
-      <header className="border-b" style={{ borderColor: theme.colors.border }}>
+      <header
+        className="border-b"
+        style={{ borderColor: theme.colors.border }}
+      >
         <div className="mx-auto flex min-h-16 max-w-[var(--store-content-width)] items-center justify-between gap-6 px-5">
-          <Link to={storeBase || '/'} className="flex items-center gap-3 font-semibold">
+          <Link
+            to={storeBase || '/'}
+            className="flex items-center gap-3 font-semibold"
+          >
             {storefront.identity.logo && (
-              <img src={storefront.identity.logo} alt="" className="h-9 w-9 rounded-lg object-cover" />
+              <img
+                src={storefront.identity.logo}
+                alt=""
+                className="h-9 w-9 rounded-lg object-cover"
+              />
             )}
-            <span>{storefront.identity.displayName || biz.name}</span>
+
+            <span>
+              {storefront.identity.displayName || biz.name}
+            </span>
           </Link>
+
           <nav className="flex flex-wrap items-center justify-end gap-4 text-sm">
             {navigation.map((item) => (
-              <Link key={item.id} to={localPath(item.target, storeBase)} className="hover:opacity-70">
+              <Link
+                key={item.id}
+                to={localPath(item.target, storeBase)}
+                className="hover:opacity-70"
+              >
                 {item.label}
               </Link>
             ))}
+
             {context.cart && (
-              <button type="button" onClick={outlet.openCart} className="relative p-2" aria-label={`Cart, ${context.cart.count} items`}>
+              <button
+                type="button"
+                onClick={outlet.openCart}
+                className="relative p-2"
+                aria-label={`Cart, ${context.cart.count} items`}
+              >
                 <ShoppingBag className="h-5 w-5" />
-                {context.cart.count > 0 && <span className="ml-1 text-xs">{context.cart.count}</span>}
+
+                {context.cart.count > 0 && (
+                  <span className="ml-1 text-xs">
+                    {context.cart.count}
+                  </span>
+                )}
               </button>
             )}
           </nav>
@@ -592,7 +847,10 @@ export function StorefrontV5({ pageSlug = 'home' }) {
       </header>
 
       {storefront.identity.announcement && (
-        <div className="px-4 py-3 text-center text-sm" style={{ background: theme.colors.surface }}>
+        <div
+          className="px-4 py-3 text-center text-sm"
+          style={{ background: theme.colors.surface }}
+        >
           {storefront.identity.announcement}
         </div>
       )}
@@ -601,22 +859,47 @@ export function StorefrontV5({ pageSlug = 'home' }) {
         {page.sections
           .filter((section) => section.enabled !== false)
           .map((section) => (
-            <Section key={section.id} section={section} context={context} />
+            <Section
+              key={section.id}
+              section={section}
+              context={context}
+            />
           ))}
       </main>
 
-      <footer className="border-t px-5 py-10 text-sm" style={{ borderColor: theme.colors.border }}>
+      <footer
+        className="border-t px-5 py-10 text-sm"
+        style={{ borderColor: theme.colors.border }}
+      >
         <div className="mx-auto flex max-w-[var(--store-content-width)] flex-wrap justify-between gap-6">
           <div>
-            <p className="font-semibold">{storefront.identity.displayName || biz.name}</p>
-            {storefront.identity.tagline && <p className="mt-2 text-muted">{storefront.identity.tagline}</p>}
+            <p className="font-semibold">
+              {storefront.identity.displayName || biz.name}
+            </p>
+
+            {storefront.identity.tagline && (
+              <p className="mt-2 text-muted">
+                {storefront.identity.tagline}
+              </p>
+            )}
           </div>
+
           <div className="flex flex-wrap gap-4">
-            {storefront.navigation?.footer?.filter((item) => item.enabled !== false).map((item) => (
-              <Link key={item.id} to={localPath(item.target, storeBase)}>{item.label}</Link>
-            ))}
+            {storefront.navigation?.footer
+              ?.filter((item) => item.enabled !== false)
+              .map((item) => (
+                <Link
+                  key={item.id}
+                  to={localPath(item.target, storeBase)}
+                >
+                  {item.label}
+                </Link>
+              ))}
           </div>
-          <p className="w-full text-xs text-muted">Store powered by Zuno</p>
+
+          <p className="w-full text-xs text-muted">
+            Store powered by Zuno
+          </p>
         </div>
       </footer>
     </div>
