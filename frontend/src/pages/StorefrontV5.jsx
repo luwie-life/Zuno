@@ -1,6 +1,6 @@
 
-import { Link, useOutletContext } from 'react-router-dom';
-import { useMemo } from 'react';
+import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
+import { useMemo, useState } from 'react';
 import { ShoppingBag, ArrowUpRight } from 'lucide-react';
 import { useApi } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
@@ -10,56 +10,219 @@ import {
   getBusinessCapabilitiesV5,
 } from '../lib/storefront.js';
 
-function localPath(target, storeBase = '') {
+function externalUrl(value) {
+  const input = String(value || '').trim();
+  if (!input) return '';
+
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`);
+    return ['http:', 'https:'].includes(url.protocol) && url.hostname
+      ? url.href
+      : '';
+  } catch {
+    return '';
+  }
+}
+
+function localPath(target, context) {
   const value = String(target || '/').trim();
+  if (!value || /^[a-z][a-z\d+.-]*:/i.test(value) || value.startsWith('//')) return '';
 
-  if (/^(https?:\/\/|mailto:|tel:)/i.test(value)) return value;
-
-  const path = value.startsWith('/') ? value : `/${value}`;
-
-  if (path === '/') return storeBase || '/';
-
-  return `${storeBase}${path}`;
-}
-
-function Action({ action, storeBase, color, children }) {
-  if (!action || action.type === 'none') return null;
-
-  const target = action.target || action.value || '/';
-  const external =
-    action.type === 'external' ||
-    /^(https?:\/\/|mailto:|tel:)/i.test(target);
-
-  const href = external ? target : localPath(target, storeBase);
-
-  const className =
-    'inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold';
-
-  const style = {
-    background: color,
-    color: '#fff',
-  };
-
-  return external ? (
-    <a
-      href={href}
-      className={className}
-      style={style}
-      target={/^https?:\/\//i.test(href) ? '_blank' : undefined}
-      rel="noreferrer"
-    >
-      {children}
-      <ArrowUpRight className="h-4 w-4" />
-    </a>
-  ) : (
-    <Link to={href} className={className} style={style}>
-      {children}
-      <ArrowUpRight className="h-4 w-4" />
-    </Link>
+  const [pathname, ...queryParts] = value.split('?');
+  const matchedPage = context.storefront.pages.find(
+    (item) =>
+      item.enabled !== false &&
+      (item.id === pathname ||
+        item.slug === pathname ||
+        String(item.slug || '').replace(/^\/+|\/+$/g, '') === pathname.replace(/^\/+/, ''))
   );
+  let path = matchedPage?.slug || (pathname.startsWith('/') ? pathname : `/${pathname}`);
+  const query = queryParts.length ? `?${queryParts.join('?')}` : '';
+
+  const pageExists = context.storefront.pages.some(
+    (page) =>
+      page.enabled !== false &&
+      String(page.slug || '').replace(/^\/+|\/+$/g, '') ===
+        path.replace(/^\/+|\/+$/g, '') &&
+      !String(page.slug || '').replace(/^\/+|\/+$/g, '').includes('/')
+  );
+  const isHome = path === '/' && context.storefront.pages.some(
+    (page) => page.enabled !== false && page.type === 'home'
+  );
+  const [first, second, ...rest] = path.split('/').filter(Boolean);
+
+  if (
+    !isHome &&
+    !pageExists &&
+    !(
+      context.biz.acceptingServices &&
+      ((first === 'services' && !second) ||
+        (first === 'services' && second && !rest.length))
+    ) &&
+    !(
+      context.biz.acceptingServices &&
+      ((first === 'portfolio' && !second) ||
+        (first === 'portfolio' && second && !rest.length))
+    ) &&
+    !(context.biz.acceptingOrders && first === 'p' && second && !rest.length) &&
+    !(context.biz.acceptingOrders && ['checkout', 'order'].includes(first) && !second)
+  ) {
+    return '';
+  }
+
+  return `${context.storeBase}${path === '/' ? '' : path}${query}` || '/';
 }
 
-function Block({ block, storeBase, color, theme }) {
+function resolveAction(action, context) {
+  if (!action || typeof action !== 'object') return null;
+  const target = String(action.target || action.value || '').trim();
+
+  switch (action.type) {
+    case 'none':
+      return null;
+    case 'navigate': {
+      const href = localPath(target || '/', context);
+      return href ? { kind: 'link', href } : null;
+    }
+    case 'external': {
+      const href = externalUrl(target);
+      return href ? { kind: 'external', href } : null;
+    }
+    case 'product': {
+      if (!context.biz.acceptingOrders) return null;
+      const id = target.match(/(?:^|\/)(?:p|products)\/([^/?#]+)/)?.[1] || target;
+      if (!id || id.includes('/')) return null;
+      return { kind: 'link', href: `${context.storeBase}/p/${encodeURIComponent(id)}` };
+    }
+    case 'service': {
+      if (!context.biz.acceptingServices) return null;
+      const id = target.match(/(?:^|\/)services\/([^/?#]+)/)?.[1] || target;
+      return id && !id.includes('/')
+        ? { kind: 'link', href: `${context.storeBase}/services/${encodeURIComponent(id)}` }
+        : null;
+    }
+    case 'booking': {
+      if (!context.biz.acceptingServices) return null;
+      const id = target.match(/(?:^|\/)services\/([^/?#]+)/)?.[1];
+      const route = id ? `/services/${encodeURIComponent(id)}` : '/services';
+      return { kind: 'link', href: `${context.storeBase}${route}` };
+    }
+    case 'reservation': {
+      if (!context.biz.acceptingReservations) return null;
+      const href = localPath(target || '/reservations', context);
+      return href ? { kind: 'link', href } : null;
+    }
+    case 'cart':
+      return context.capabilities.productCommerce && context.openCart
+        ? { kind: 'cart' }
+        : null;
+    case 'checkout':
+      return context.biz.acceptingOrders
+        ? { kind: 'link', href: `${context.storeBase}/checkout` }
+        : null;
+    case 'phone': {
+      const phone = (target || context.biz.phone || '').replace(/[^\d+]/g, '');
+      return /^\+?\d+$/.test(phone) ? { kind: 'external', href: `tel:${phone}` } : null;
+    }
+    case 'email': {
+      const email = target || context.biz.email || '';
+      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+        ? { kind: 'external', href: `mailto:${email}` }
+        : null;
+    }
+    default:
+      return null;
+  }
+}
+
+function Action({ action, context, color, children, className }) {
+  const destination = resolveAction(action, context);
+  if (!destination) return null;
+
+  const classes = className ||
+    'inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold';
+  const style = { background: color, color: '#fff' };
+  const content = (
+    <>
+      {children}
+      <ArrowUpRight className="h-4 w-4" />
+    </>
+  );
+
+  if (destination.kind === 'cart') {
+    return (
+      <button type="button" className={classes} style={style} onClick={context.openCart}>
+        {content}
+      </button>
+    );
+  }
+
+  if (destination.kind === 'external') {
+    return (
+      <a
+        href={destination.href}
+        className={classes}
+        style={style}
+        target={destination.href.startsWith('http') ? '_blank' : undefined}
+        rel={destination.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+      >
+        {content}
+      </a>
+    );
+  }
+
+  return <Link to={destination.href} className={classes} style={style}>{content}</Link>;
+}
+
+function navigationAction(item) {
+  const target = item.target || '';
+  switch (item.type) {
+    case 'external':
+      return { type: 'external', target };
+    case 'products':
+      return { type: 'navigate', target: target || '/products' };
+    case 'services':
+      return { type: 'navigate', target: target || '/services' };
+    case 'menu':
+      return { type: 'navigate', target: target || '/menu' };
+    case 'portfolio':
+      return { type: 'navigate', target: target || '/portfolio' };
+    case 'booking':
+      return { type: 'booking', target };
+    case 'cart':
+      return { type: 'cart' };
+    case 'contact':
+      return { type: 'navigate', target: target || '/contact' };
+    case 'page':
+    default:
+      return { type: 'navigate', target: target || '/' };
+  }
+}
+
+function NavigationItem({ item, context }) {
+  const destination = resolveAction(navigationAction(item), context);
+  if (!destination) return null;
+
+  if (destination.kind === 'cart') {
+    return (
+      <button type="button" onClick={context.openCart} className="hover:opacity-70">
+        {item.label}
+      </button>
+    );
+  }
+  if (destination.kind === 'external') {
+    return (
+      <a href={destination.href} target={destination.href.startsWith('http') ? '_blank' : undefined}
+        rel={destination.href.startsWith('http') ? 'noopener noreferrer' : undefined}
+        className="hover:opacity-70">
+        {item.label}
+      </a>
+    );
+  }
+  return <Link to={destination.href} className="hover:opacity-70">{item.label}</Link>;
+}
+
+function Block({ block, context, color, theme }) {
   if (!block || block.enabled === false) return null;
 
   const settings = block.settings || {};
@@ -110,7 +273,7 @@ function Block({ block, storeBase, color, theme }) {
             type: settings.action || 'navigate',
             target: settings.target || '/',
           }}
-          storeBase={storeBase}
+          context={context}
           color={color}
         >
           {settings.label || 'Learn more'}
@@ -153,7 +316,7 @@ function Block({ block, storeBase, color, theme }) {
             type: settings.action || 'navigate',
             target: settings.target,
           }}
-          storeBase={storeBase}
+          context={context}
           color={color}
         >
           {settings.label || 'Learn more'}
@@ -351,17 +514,22 @@ function MenuCategories({ categories, context }) {
 }
 
 function DataSection({ section, context }) {
+  const [searchParams] = useSearchParams();
   const source = section.dataSource;
   const type = source?.type || '';
   const limit = Math.min(
     100,
     Math.max(1, Number(source?.limit) || 8)
   );
+  const category = type === 'products' ? searchParams.get('category') || '' : '';
 
   const endpoint = useMemo(() => {
     switch (type) {
       case 'products':
-        return `/store/${context.slug}/products?limit=${limit}`;
+        return `/store/${context.slug}/products?${new URLSearchParams({
+          limit: String(limit),
+          ...(category ? { category } : {}),
+        })}`;
 
       case 'product-categories':
         return `/store/${context.slug}`;
@@ -379,7 +547,7 @@ function DataSection({ section, context }) {
       default:
         return '';
     }
-  }, [type, context.slug, limit]);
+  }, [type, context.slug, limit, category]);
 
   const { data, loading, error } = useApi(
     () =>
@@ -388,6 +556,19 @@ function DataSection({ section, context }) {
         : Promise.resolve(null),
     [endpoint]
   );
+
+  if (type === 'products' && !context.biz.acceptingOrders) {
+    return <p className="text-sm text-muted">Product shopping is not available right now.</p>;
+  }
+  if (type === 'services' && !context.biz.acceptingServices) {
+    return <p className="text-sm text-muted">Service bookings are not available right now.</p>;
+  }
+  if ((type === 'menu-categories' || type === 'menu-items') && !context.biz.acceptingMenu) {
+    return <p className="text-sm text-muted">The menu is not available right now.</p>;
+  }
+  if (type === 'projects' && !context.biz.acceptingServices) {
+    return <p className="text-sm text-muted">The portfolio is not available right now.</p>;
+  }
 
   if (loading) {
     return <p className="py-6 text-sm text-muted">Loading…</p>;
@@ -403,10 +584,17 @@ function DataSection({ section, context }) {
 
   if (type === 'products') {
     return (
-      <ProductGrid
-        items={(data?.items || []).slice(0, limit)}
-        context={context}
-      />
+      <>
+        {category && (
+          <Link
+            to={`${context.storeBase}/products`}
+            className="mb-4 inline-block text-sm underline"
+          >
+            View all products
+          </Link>
+        )}
+        <ProductGrid items={(data?.items || []).slice(0, limit)} context={context} />
+      </>
     );
   }
 
@@ -500,6 +688,137 @@ function DataSection({ section, context }) {
   return null;
 }
 
+function ReservationForm({ context, color }) {
+  const minDate = useMemo(() => {
+    const today = new Date();
+    return [
+      today.getFullYear(),
+      String(today.getMonth() + 1).padStart(2, '0'),
+      String(today.getDate()).padStart(2, '0'),
+    ].join('-');
+  }, []);
+  const [reservation, setReservation] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState(() => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const date = [
+      tomorrow.getFullYear(),
+      String(tomorrow.getMonth() + 1).padStart(2, '0'),
+      String(tomorrow.getDate()).padStart(2, '0'),
+    ].join('-');
+    return {
+      date,
+      startTime: '',
+      partySize: '2',
+      name: '',
+      email: '',
+      phone: '',
+      note: '',
+    };
+  });
+
+  if (!context.biz.acceptingReservations) {
+    return (
+      <p className="mt-4 text-sm text-muted">
+        Table reservations are not available right now. Please contact the business directly.
+      </p>
+    );
+  }
+
+  if (reservation) {
+    return (
+      <div className="mt-6 rounded-xl border p-5" style={{ borderColor: context.theme.colors.border }}>
+        <h3 className="text-lg font-semibold">Reservation request sent</h3>
+        <p className="mt-2 text-sm text-muted">
+          The business will confirm your request. Reference: <strong>{reservation.reference}</strong>
+        </p>
+      </div>
+    );
+  }
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const response = await api(`/store/${context.slug}/reservations`, {
+        method: 'POST',
+        auth: false,
+        body: {
+          date: form.date,
+          startTime: form.startTime,
+          partySize: Number(form.partySize),
+          customer: {
+            name: form.name,
+            email: form.email,
+            phone: form.phone,
+            note: form.note || undefined,
+          },
+        },
+      });
+      setReservation(response.reservation);
+    } catch (failure) {
+      setError(failure.message || 'Could not send your reservation request.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="mt-6 grid max-w-2xl gap-4 sm:grid-cols-2">
+      <label className="text-sm font-medium">
+        Date
+        <input required type="date" min={minDate} value={form.date}
+          onChange={(event) => setForm({ ...form, date: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium">
+        Time
+        <input required type="time" value={form.startTime}
+          onChange={(event) => setForm({ ...form, startTime: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium">
+        Party size
+        <input required type="number" min="1" max="50" value={form.partySize}
+          onChange={(event) => setForm({ ...form, partySize: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium">
+        Full name
+        <input required value={form.name}
+          onChange={(event) => setForm({ ...form, name: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium">
+        Email
+        <input required type="email" value={form.email}
+          onChange={(event) => setForm({ ...form, email: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium">
+        Phone
+        <input required type="tel" value={form.phone}
+          onChange={(event) => setForm({ ...form, phone: event.target.value })}
+          className="input mt-1 w-full" />
+      </label>
+      <label className="text-sm font-medium sm:col-span-2">
+        Note (optional)
+        <textarea value={form.note}
+          onChange={(event) => setForm({ ...form, note: event.target.value })}
+          className="input mt-1 w-full" rows="3" />
+      </label>
+      {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
+      <button type="submit" disabled={busy} className="rounded-full px-5 py-3 text-sm font-semibold text-white sm:col-span-2"
+        style={{ background: color }}>
+        {busy ? 'Sending request…' : 'Request a reservation'}
+      </button>
+    </form>
+  );
+}
+
 function Section({ section, context }) {
   if (!section || section.enabled === false) return null;
 
@@ -530,7 +849,7 @@ function Section({ section, context }) {
         <Block
           key={block.id}
           block={block}
-          storeBase={context.storeBase}
+          context={context}
           color={context.color}
           theme={context.theme}
         />
@@ -586,7 +905,7 @@ function Section({ section, context }) {
             {primary.label && (
               <Action
                 action={primary}
-                storeBase={context.storeBase}
+                context={context}
                 color={context.color}
               >
                 {primary.label}
@@ -596,7 +915,7 @@ function Section({ section, context }) {
             {secondary.label && (
               <Action
                 action={secondary}
-                storeBase={context.storeBase}
+                context={context}
                 color={context.color}
               >
                 {secondary.label}
@@ -642,6 +961,19 @@ function Section({ section, context }) {
     type === 'booking-cta' ||
     type === 'reservation-cta'
   ) {
+    if (type === 'reservation-cta' && context.pageSlug === 'reservations') {
+      return (
+        <section
+          className="rounded-[var(--store-radius)] px-6 py-10 md:px-10"
+          style={{ background: context.theme.colors.surface }}
+        >
+          {heading && <h2 className="text-2xl font-bold md:text-3xl">{heading}</h2>}
+          {description && <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">{description}</p>}
+          <ReservationForm context={context} color={context.color} />
+        </section>
+      );
+    }
+
     const target =
       type === 'booking-cta'
         ? '/services'
@@ -666,10 +998,24 @@ function Section({ section, context }) {
           </p>
         )}
 
+        {type === 'booking-cta' && !context.biz.acceptingServices && (
+          <p className="mt-4 text-sm text-muted">Appointments are not available right now.</p>
+        )}
+        {type === 'reservation-cta' && !context.biz.acceptingReservations && (
+          <p className="mt-4 text-sm text-muted">Table reservations are not available right now.</p>
+        )}
+
         <div className="mt-6">
           <Action
-            action={{ type: 'navigate', target }}
-            storeBase={context.storeBase}
+            action={{
+              type: type === 'booking-cta'
+                ? 'booking'
+                : type === 'reservation-cta'
+                  ? 'reservation'
+                  : 'navigate',
+              target,
+            }}
+            context={context}
             color={context.color}
           >
             {settings.buttonLabel || 'Get started'}
@@ -729,7 +1075,7 @@ export function StorefrontV5({ pageSlug = 'home' }) {
 
   const theme = storefront.theme;
   const color = theme.colors.primary;
-  const storeBase = outlet.storeBase || `/store/${biz.slug || ''}`;
+  const storeBase = outlet.storeBase ?? `/store/${biz.slug || ''}`;
 
   const capabilities = getBusinessCapabilitiesV5(biz.businessType);
 
@@ -741,11 +1087,25 @@ export function StorefrontV5({ pageSlug = 'home' }) {
     theme,
     capabilities,
     cart: outlet.cart,
+    openCart: outlet.openCart,
+    storefront,
+    pageSlug: String(page?.slug || '').replace(/^\/+|\/+$/g, ''),
   };
+  const enabledSections = (page?.sections || []).filter(
+    (section) => section.enabled !== false
+  );
 
   const navigation = (storefront.navigation?.primary || []).filter(
     (item) => item.enabled !== false
   );
+  const footerNavigation = (storefront.navigation?.footer || []).filter(
+    (item) => item.enabled !== false
+  );
+  const flattenNavigation = (items) =>
+    items.flatMap((item) => [
+      item,
+      ...(item.children || []).filter((child) => child.enabled !== false),
+    ]);
 
   const radius = {
     none: '0px',
@@ -816,17 +1176,15 @@ export function StorefrontV5({ pageSlug = 'home' }) {
           </Link>
 
           <nav className="flex flex-wrap items-center justify-end gap-4 text-sm">
-            {navigation.map((item) => (
-              <Link
+            {flattenNavigation(navigation).map((item) => (
+              <NavigationItem
                 key={item.id}
-                to={localPath(item.target, storeBase)}
-                className="hover:opacity-70"
-              >
-                {item.label}
-              </Link>
+                item={item}
+                context={context}
+              />
             ))}
 
-            {context.cart && (
+            {context.cart && context.capabilities.productCommerce && (
               <button
                 type="button"
                 onClick={outlet.openCart}
@@ -856,15 +1214,20 @@ export function StorefrontV5({ pageSlug = 'home' }) {
       )}
 
       <main className="mx-auto w-full max-w-[var(--store-content-width)] space-y-14 px-5 py-10 md:py-16">
-        {page.sections
-          .filter((section) => section.enabled !== false)
-          .map((section) => (
+        {enabledSections.length ? (
+          enabledSections.map((section) => (
             <Section
               key={section.id}
               section={section}
               context={context}
             />
-          ))}
+          ))
+        ) : (
+          <section className="py-12 text-center">
+            <h1 className="text-2xl font-semibold">{page.name}</h1>
+            <p className="mt-3 text-sm text-muted">This page does not have any content yet.</p>
+          </section>
+        )}
       </main>
 
       <footer
@@ -885,16 +1248,13 @@ export function StorefrontV5({ pageSlug = 'home' }) {
           </div>
 
           <div className="flex flex-wrap gap-4">
-            {storefront.navigation?.footer
-              ?.filter((item) => item.enabled !== false)
-              .map((item) => (
-                <Link
+            {flattenNavigation(footerNavigation).map((item) => (
+                <NavigationItem
                   key={item.id}
-                  to={localPath(item.target, storeBase)}
-                >
-                  {item.label}
-                </Link>
-              ))}
+                  item={item}
+                  context={context}
+                />
+            ))}
           </div>
 
           <p className="w-full text-xs text-muted">
