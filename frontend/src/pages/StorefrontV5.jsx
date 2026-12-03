@@ -1,7 +1,7 @@
 
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
-import { useMemo, useState } from 'react';
-import { ShoppingBag, ArrowUpRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { ShoppingBag, ArrowUpRight, Menu, X } from 'lucide-react';
 import { useApi } from '../components/ui.jsx';
 import { api } from '../lib/api.js';
 import { naira } from '../lib/format.js';
@@ -135,13 +135,24 @@ function resolveAction(action, context) {
   }
 }
 
-function Action({ action, context, color, children, className }) {
+function Action({ action, context, color, children, className, variant = 'primary' }) {
   const destination = resolveAction(action, context);
   if (!destination) return null;
 
   const classes = className ||
-    'inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold';
-  const style = { background: color, color: '#fff' };
+    'inline-flex min-h-12 items-center justify-center gap-2 rounded-[var(--store-button-radius)] px-5 py-3 text-sm font-semibold transition duration-200 hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2';
+  const style = variant === 'secondary'
+    ? {
+        background: 'transparent',
+        color: 'inherit',
+        borderColor: context.theme.colors.border,
+        outlineColor: color,
+      }
+    : {
+        background: color,
+        color: '#fff',
+        outlineColor: color,
+      };
   const content = (
     <>
       {children}
@@ -199,27 +210,66 @@ function navigationAction(item) {
   }
 }
 
-function NavigationItem({ item, context }) {
+function NavigationItem({ item, context, onNavigate, mobile = false }) {
   const destination = resolveAction(navigationAction(item), context);
   if (!destination) return null;
+  const className = mobile
+    ? 'flex min-h-12 min-w-0 items-center justify-between break-words border-b px-1 text-base font-medium last:border-b-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
+    : 'shrink-0 whitespace-nowrap py-2 text-sm font-medium transition hover:opacity-70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4';
 
   if (destination.kind === 'cart') {
     return (
-      <button type="button" onClick={context.openCart} className="hover:opacity-70">
-        {item.label}
+      <button type="button" onClick={() => { context.openCart(); onNavigate?.(); }} className={className}>
+        <span>{item.label}</span>
+        {mobile && <ShoppingBag className="h-4 w-4" aria-hidden="true" />}
       </button>
     );
   }
   if (destination.kind === 'external') {
     return (
-      <a href={destination.href} target={destination.href.startsWith('http') ? '_blank' : undefined}
+      <a href={destination.href} onClick={onNavigate} target={destination.href.startsWith('http') ? '_blank' : undefined}
         rel={destination.href.startsWith('http') ? 'noopener noreferrer' : undefined}
-        className="hover:opacity-70">
+        className={className}>
         {item.label}
       </a>
     );
   }
-  return <Link to={destination.href} className="hover:opacity-70">{item.label}</Link>;
+  return <Link to={destination.href} onClick={onNavigate} className={className}>{item.label}</Link>;
+}
+
+function EmptyState({ title, description, icon: Icon = ShoppingBag }) {
+  return (
+    <div
+      className="flex min-h-40 flex-col items-center justify-center rounded-[var(--store-radius)] border border-dashed px-6 py-9 text-center"
+      style={{ borderColor: 'var(--store-border)', background: 'var(--store-surface)' }}
+    >
+      <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-full"
+        style={{ background: 'var(--store-background)', color: 'var(--store-primary)' }}>
+        <Icon className="h-5 w-5" aria-hidden="true" />
+      </span>
+      <p className="font-semibold">{title}</p>
+      {description && <p className="mt-1 max-w-md text-sm text-muted">{description}</p>}
+    </div>
+  );
+}
+
+function LoadingGrid({ count = 4 }) {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4" aria-label="Loading items" aria-busy="true">
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="overflow-hidden rounded-[var(--store-radius)] border p-2"
+          style={{ borderColor: 'var(--store-border)' }}>
+          <div className="aspect-[4/5] animate-pulse rounded-[var(--store-radius)]"
+            style={{ background: 'var(--store-surface)' }} />
+          <div className="space-y-2 p-2 pt-4">
+            <div className="h-3 w-4/5 animate-pulse rounded" style={{ background: 'var(--store-surface)' }} />
+            <div className="h-3 w-2/5 animate-pulse rounded" style={{ background: 'var(--store-surface)' }} />
+          </div>
+        </div>
+      ))}
+      <span className="sr-only">Loading storefront content…</span>
+    </div>
+  );
 }
 
 function Block({ block, context, color, theme }) {
@@ -233,13 +283,15 @@ function Block({ block, context, color, theme }) {
     fontSize: settings.fontSize
       ? `${Number(settings.fontSize)}px`
       : undefined,
+    fontFamily: block.type === 'heading' ? 'var(--store-heading-font)' : undefined,
+    fontWeight: block.type === 'heading' ? 'var(--store-heading-weight)' : undefined,
   };
 
   switch (block.type) {
     case 'heading':
       return (
         <h2
-          className="text-2xl font-bold tracking-tight md:text-4xl"
+          className="break-words text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl"
           style={style}
         >
           {settings.text || settings.content || ''}
@@ -348,55 +400,55 @@ function Block({ block, context, color, theme }) {
 function ProductGrid({ items, context }) {
   if (!items.length) {
     return (
-      <p className="text-sm text-muted">
-        Products will appear here when available.
-      </p>
+      <EmptyState
+        title="Nothing to show just yet"
+        description="New products will appear here as soon as they’re available."
+      />
     );
   }
 
   return (
-    <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-5 sm:gap-y-9 md:grid-cols-3 lg:grid-cols-4">
       {items.map((product) => (
         <article
           key={product.id}
-          className="flex flex-col overflow-hidden rounded-[var(--store-radius)] border"
-          style={{ borderColor: context.theme.colors.border }}
+          className="group flex min-w-0 flex-col overflow-hidden rounded-[var(--store-radius)] border transition duration-200 hover:-translate-y-1 hover:shadow-lg"
+          style={{ borderColor: context.theme.colors.border, background: context.theme.colors.background }}
         >
           <Link
             to={`${context.storeBase}/p/${product.id}`}
-            className="block aspect-square"
+            className="block aspect-[4/5] overflow-hidden"
             style={{ background: context.theme.colors.surface }}
           >
             {product.images?.[0] ? (
               <img
                 src={product.images[0]}
                 alt={product.name}
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]"
                 loading="lazy"
               />
             ) : (
-              <div className="flex h-full items-center justify-center text-muted">
-                <ShoppingBag className="h-8 w-8" />
+              <div className="flex h-full items-center justify-center" style={{ color: context.theme.colors.muted }}>
+                <ShoppingBag className="h-9 w-9 opacity-50" />
               </div>
             )}
           </Link>
 
-          <div className="flex flex-1 flex-col p-3">
+          <div className="flex flex-1 flex-col p-3 sm:p-4">
             <Link
               to={`${context.storeBase}/p/${product.id}`}
-              className="line-clamp-2 text-sm font-medium"
+              className="line-clamp-2 min-h-10 text-sm font-medium leading-5 sm:text-base"
             >
               {product.name}
             </Link>
 
-            <p className="mt-2 font-bold">{naira(product.price)}</p>
+            <p className="mt-2 text-base font-semibold">{naira(product.price)}</p>
 
             <button
               type="button"
-              className="mt-3 rounded-full border px-3 py-2 text-xs font-semibold"
+              className="mt-4 min-h-11 w-full rounded-[var(--store-button-radius)] px-3 py-2 text-xs font-semibold text-white transition hover:-translate-y-0.5 hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm"
               style={{
-                borderColor: context.color,
-                color: context.color,
+                background: context.color,
               }}
               disabled={!product.inStock || !context.biz.acceptingOrders}
               onClick={() => context.cart?.add?.(product)}
@@ -413,43 +465,44 @@ function ProductGrid({ items, context }) {
 function ServiceGrid({ items, context }) {
   if (!items.length) {
     return (
-      <p className="text-sm text-muted">
-        Services will appear here when available.
-      </p>
+      <EmptyState
+        title="Services coming soon"
+        description="Available services and appointments will be listed here."
+      />
     );
   }
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+    <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
       {items.map((service) => (
         <article
           key={service.id}
-          className="rounded-[var(--store-radius)] border p-5"
-          style={{ borderColor: context.theme.colors.border }}
+          className="flex min-w-0 flex-col rounded-[var(--store-radius)] border p-5 sm:p-6"
+          style={{ borderColor: context.theme.colors.border, background: context.theme.colors.surface }}
         >
-          <p className="text-xs uppercase tracking-wider text-muted">
+          <p className="text-xs font-semibold uppercase tracking-[.16em] text-muted">
             {service.category || 'Service'}
           </p>
 
-          <h3 className="mt-2 text-xl font-semibold">
+          <h3 className="mt-3 break-words text-xl font-semibold sm:text-2xl">
             {service.name}
           </h3>
 
           {service.description && (
-            <p className="mt-3 text-sm leading-6 text-muted">
+            <p className="mt-3 flex-1 text-sm leading-7 text-muted">
               {service.description}
             </p>
           )}
 
           <div className="mt-5 flex items-center justify-between gap-3">
-            <strong>{naira(service.price)}</strong>
+            <strong className="text-lg">{naira(service.price)}</strong>
 
             <Link
               to={`${context.storeBase}/services/${service.id}`}
-              className="rounded-full px-4 py-2 text-sm font-semibold text-white"
+              className="inline-flex min-h-11 items-center justify-center rounded-[var(--store-button-radius)] px-5 py-2 text-sm font-semibold text-white transition hover:-translate-y-0.5"
               style={{ background: context.color }}
             >
-              Book
+              View service
             </Link>
           </div>
         </article>
@@ -461,52 +514,59 @@ function ServiceGrid({ items, context }) {
 function MenuCategories({ categories, context }) {
   if (!categories.length) {
     return (
-      <p className="text-sm text-muted">
-        The menu will appear here when available.
-      </p>
+      <EmptyState
+        title="Our menu is being prepared"
+        description="Please check back soon for dishes and drinks."
+      />
     );
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-10 sm:space-y-14">
       {categories.map((category) => (
-        <section key={category._id || category.id}>
-          <h3 className="mb-4 text-xl font-semibold">
-            {category.name}
-          </h3>
+        <section key={category._id || category.id} className="min-w-0">
+          <div className="mb-5 flex items-center gap-4">
+            <h3 className="shrink-0 text-xl font-semibold sm:text-2xl">
+              {category.name}
+            </h3>
+            <span className="h-px flex-1" style={{ background: context.theme.colors.border }} />
+          </div>
 
-          <div className="grid gap-4 md:grid-cols-2">
-            {(category.items || []).map((item) => (
-              <article
-                key={item._id || item.id}
-                className="flex gap-4 rounded-[var(--store-radius)] border p-4"
-                style={{ borderColor: context.theme.colors.border }}
-              >
-                {(item.imageUrl || item.image) && (
-                  <img
-                    src={item.imageUrl || item.image}
-                    alt={item.name}
-                    className="h-20 w-20 rounded-xl object-cover"
-                    loading="lazy"
-                  />
-                )}
-
-                <div className="min-w-0 flex-1">
-                  <h4 className="font-semibold">{item.name}</h4>
-
-                  {item.description && (
-                    <p className="mt-1 text-sm text-muted">
-                      {item.description}
-                    </p>
+          {!category.items?.length ? (
+            <p className="text-sm text-muted">Items will be added to this menu soon.</p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 md:gap-4">
+              {(category.items || []).map((item) => (
+                <article
+                  key={item._id || item.id}
+                  className="flex min-w-0 gap-3 rounded-[var(--store-radius)] border p-3 sm:gap-4 sm:p-4"
+                  style={{ borderColor: context.theme.colors.border, background: context.theme.colors.background }}
+                >
+                  {(item.imageUrl || item.image) && (
+                    <img
+                      src={item.imageUrl || item.image}
+                      alt={item.name}
+                      className="h-20 w-20 shrink-0 rounded-[calc(var(--store-radius)-4px)] object-cover sm:h-24 sm:w-24"
+                      loading="lazy"
+                    />
                   )}
 
-                  <p className="mt-2 font-bold">
-                    {naira(item.price)}
-                  </p>
-                </div>
-              </article>
-            ))}
-          </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-3">
+                      <h4 className="break-words font-semibold">{item.name}</h4>
+                      <p className="shrink-0 text-sm font-semibold">{naira(item.price)}</p>
+                    </div>
+
+                    {item.description && (
+                      <p className="mt-2 line-clamp-3 text-sm leading-6 text-muted">
+                        {item.description}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       ))}
     </div>
@@ -571,14 +631,23 @@ function DataSection({ section, context }) {
   }
 
   if (loading) {
-    return <p className="py-6 text-sm text-muted">Loading…</p>;
+    return type === 'products' || type === 'services' || type === 'projects'
+      ? <LoadingGrid count={type === 'products' ? 4 : 3} />
+      : (
+        <div className="flex items-center justify-center gap-3 rounded-[var(--store-radius)] border px-5 py-10 text-sm text-muted"
+          style={{ borderColor: context.theme.colors.border }}>
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent" />
+          Loading storefront content…
+        </div>
+      );
   }
 
   if (error) {
     return (
-      <p className="py-6 text-sm text-muted">
-        This content is temporarily unavailable.
-      </p>
+      <EmptyState
+        title="Content is temporarily unavailable"
+        description="Please try again in a little while."
+      />
     );
   }
 
@@ -603,9 +672,10 @@ function DataSection({ section, context }) {
 
     if (!categories.length) {
       return (
-        <p className="text-sm text-muted">
-          Product collections will appear here when available.
-        </p>
+        <EmptyState
+          title="Collections coming soon"
+          description="Product categories will appear here once they’re ready."
+        />
       );
     }
 
@@ -615,8 +685,8 @@ function DataSection({ section, context }) {
           <Link
             key={category._id}
             to={`${context.storeBase}/products?category=${category._id}`}
-            className="rounded-full border px-5 py-3 text-sm font-medium transition hover:opacity-70"
-            style={{ borderColor: context.theme.colors.border }}
+            className="inline-flex min-h-11 items-center rounded-full border px-5 py-2.5 text-sm font-medium transition hover:-translate-y-0.5 hover:shadow-sm"
+            style={{ borderColor: context.theme.colors.border, background: context.theme.colors.background }}
           >
             {category.name}
           </Link>
@@ -648,30 +718,32 @@ function DataSection({ section, context }) {
 
     if (!projects.length) {
       return (
-        <p className="text-sm text-muted">
-          Projects will appear here when available.
-        </p>
+        <EmptyState
+          title="New work is on the way"
+          description="Selected projects will be featured here."
+        />
       );
     }
 
     return (
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 sm:gap-5 xl:grid-cols-3">
         {projects.map((project) => (
           <article
             key={project.id}
-            className="overflow-hidden rounded-[var(--store-radius)] border"
+            className="group min-w-0 overflow-hidden rounded-[var(--store-radius)] border"
+            style={{ borderColor: context.theme.colors.border, background: context.theme.colors.background }}
           >
             {project.coverImage && (
               <img
                 src={project.coverImage}
                 alt={project.title}
-                className="aspect-[4/3] w-full object-cover"
+                className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-[1.02]"
                 loading="lazy"
               />
             )}
 
             <div className="p-4">
-              <h3 className="font-semibold">{project.title}</h3>
+              <h3 className="break-words text-lg font-semibold">{project.title}</h3>
 
               {project.summary && (
                 <p className="mt-2 text-sm text-muted">
@@ -811,7 +883,7 @@ function ReservationForm({ context, color }) {
           className="input mt-1 w-full" rows="3" />
       </label>
       {error && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{error}</p>}
-      <button type="submit" disabled={busy} className="rounded-full px-5 py-3 text-sm font-semibold text-white sm:col-span-2"
+      <button type="submit" disabled={busy} className="min-h-12 rounded-[var(--store-button-radius)] px-5 py-3 text-sm font-semibold text-white transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2"
         style={{ background: color }}>
         {busy ? 'Sending request…' : 'Request a reservation'}
       </button>
@@ -872,41 +944,56 @@ function Section({ section, context }) {
     const image = settings.image || settings.backgroundImage || '';
     const primary = settings.primaryAction || {};
     const secondary = settings.secondaryAction || {};
+    const alignment = settings.alignment === 'center'
+      ? 'items-center text-center'
+      : settings.alignment === 'right'
+        ? 'items-end text-right'
+        : 'items-start text-left';
 
     return (
       <section
-        className="relative flex min-h-[420px] items-center overflow-hidden px-6 py-16 md:px-12"
+        className="relative isolate flex min-h-[360px] items-center overflow-hidden px-5 py-12 sm:min-h-[420px] sm:px-8 sm:py-16 md:px-12 lg:min-h-[480px]"
         style={{
           borderRadius: 'var(--store-radius)',
-          background: image
-            ? `linear-gradient(90deg, rgba(0,0,0,.58), rgba(0,0,0,.12)), url("${image}") center/cover`
-            : context.theme.colors.surface,
+          background: context.theme.colors.surface,
           color: image ? '#fff' : context.theme.colors.text,
         }}
       >
-        <div className="max-w-3xl space-y-5">
+        {image && (
+          <>
+            <img src={image} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover" />
+            <div className="absolute inset-0 -z-10"
+              style={{ background: 'linear-gradient(90deg, rgba(0,0,0,.68), rgba(0,0,0,.18))' }} />
+          </>
+        )}
+        <div className={`flex w-full max-w-3xl flex-col gap-5 ${alignment}`}>
           {settings.eyebrow && (
-            <p className="text-xs font-semibold uppercase tracking-[.22em] opacity-70">
+            <p
+              className="text-xs font-semibold uppercase tracking-[.2em] opacity-80 sm:tracking-[.24em]"
+              style={{ color: image ? '#fff' : context.theme.colors.secondary }}
+            >
               {settings.eyebrow}
             </p>
           )}
 
-          <h1 className="text-4xl font-bold leading-tight md:text-6xl">
+          <h1 className="max-w-full break-words text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl"
+            style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>
             {settings.heading || context.biz.name}
           </h1>
 
           {description && (
-            <p className="max-w-2xl text-base leading-7 opacity-80">
+            <p className="max-w-2xl text-sm leading-7 opacity-90 sm:text-base">
               {description}
             </p>
           )}
 
-          <div className="flex flex-wrap gap-3">
+          <div className={`flex w-full flex-col gap-3 pt-1 sm:w-auto sm:flex-row ${settings.alignment === 'center' ? 'sm:justify-center' : settings.alignment === 'right' ? 'sm:justify-end' : ''}`}>
             {primary.label && (
               <Action
                 action={primary}
                 context={context}
                 color={context.color}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--store-button-radius)] px-6 py-3 text-sm font-semibold shadow-sm transition hover:-translate-y-0.5 sm:w-auto"
               >
                 {primary.label}
               </Action>
@@ -917,6 +1004,8 @@ function Section({ section, context }) {
                 action={secondary}
                 context={context}
                 color={context.color}
+                variant="secondary"
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[var(--store-button-radius)] border px-6 py-3 text-sm font-semibold transition hover:-translate-y-0.5 sm:w-auto"
               >
                 {secondary.label}
               </Action>
@@ -929,20 +1018,22 @@ function Section({ section, context }) {
 
   if (type === 'image-text') {
     const image = settings.image || '';
+    const imageFirst = settings.imagePosition !== 'right';
 
     return (
-      <section className="grid items-center gap-8 md:grid-cols-2">
+      <section className={image ? 'grid min-w-0 items-center gap-6 sm:gap-10 md:grid-cols-2' : 'min-w-0'}>
         {image && (
           <img
             src={image}
             alt={settings.imageAlt || heading}
-            className="max-h-[520px] w-full rounded-[var(--store-radius)] object-cover"
+            className={`aspect-[4/3] max-h-[560px] w-full rounded-[var(--store-radius)] object-cover md:aspect-[5/4] ${imageFirst ? '' : 'md:order-2'}`}
             loading="lazy"
           />
         )}
 
-        <div className="space-y-4">
-          {heading && <h2 className="text-3xl font-bold">{heading}</h2>}
+        <div className="min-w-0 space-y-4">
+          {heading && <h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl"
+            style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>{heading}</h2>}
 
           {description && (
             <p className="whitespace-pre-line text-sm leading-7 text-muted">
@@ -964,10 +1055,11 @@ function Section({ section, context }) {
     if (type === 'reservation-cta' && context.pageSlug === 'reservations') {
       return (
         <section
-          className="rounded-[var(--store-radius)] px-6 py-10 md:px-10"
-          style={{ background: context.theme.colors.surface }}
+          className="rounded-[var(--store-radius)] border px-5 py-8 sm:px-8 sm:py-10 md:px-10"
+          style={{ background: context.theme.colors.surface, borderColor: context.theme.colors.border }}
         >
-          {heading && <h2 className="text-2xl font-bold md:text-3xl">{heading}</h2>}
+          {heading && <h2 className="text-2xl font-bold md:text-3xl"
+            style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>{heading}</h2>}
           {description && <p className="mt-3 max-w-2xl text-sm leading-6 text-muted">{description}</p>}
           <ReservationForm context={context} color={context.color} />
         </section>
@@ -983,11 +1075,12 @@ function Section({ section, context }) {
 
     return (
       <section
-        className="rounded-[var(--store-radius)] px-6 py-10 md:px-10"
-        style={{ background: context.theme.colors.surface }}
+        className="overflow-hidden rounded-[var(--store-radius)] border px-5 py-8 sm:px-8 sm:py-10 md:px-10"
+        style={{ background: context.theme.colors.surface, borderColor: context.theme.colors.border }}
       >
         {heading && (
-          <h2 className="text-2xl font-bold md:text-3xl">
+          <h2 className="max-w-3xl break-words text-2xl font-bold tracking-tight sm:text-3xl md:text-4xl"
+            style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>
             {heading}
           </h2>
         )}
@@ -1026,11 +1119,12 @@ function Section({ section, context }) {
   }
 
   return (
-    <section className="space-y-5">
+    <section className="min-w-0 space-y-5">
       {(heading || description) && (
         <header>
           {heading && (
-            <h2 className="text-2xl font-bold tracking-tight md:text-3xl">
+            <h2 className="break-words text-2xl font-bold tracking-tight sm:text-3xl"
+              style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>
               {heading}
             </h2>
           )}
@@ -1051,6 +1145,7 @@ function Section({ section, context }) {
 export function StorefrontV5({ pageSlug = 'home' }) {
   const outlet = useOutletContext() || {};
   const biz = outlet.biz || {};
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const storefront = useMemo(
     () =>
@@ -1121,11 +1216,43 @@ export function StorefrontV5({ pageSlug = 'home' }) {
     wide: '1440px',
     full: '100%',
   }[theme.tokens.contentWidth] || '1120px';
+  const sectionSpacing = {
+    compact: '2.75rem',
+    comfortable: '4rem',
+    spacious: '5.5rem',
+  }[theme.tokens.spacing] || '4rem';
+  const buttonRadius = {
+    square: '2px',
+    rounded: radius,
+    pill: '9999px',
+  }[theme.tokens.buttonStyle] || radius;
+  const allNavigation = flattenNavigation(navigation);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return undefined;
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    window.addEventListener('keydown', closeOnEscape);
+    return () => window.removeEventListener('keydown', closeOnEscape);
+  }, [mobileNavOpen]);
 
   if (!page || page.enabled === false) {
     return (
-      <div className="mx-auto max-w-2xl py-20 text-center">
-        <h1 className="text-3xl font-bold">Page not found</h1>
+      <div
+        className="mx-auto my-8 max-w-2xl rounded-[var(--store-radius)] px-6 py-16 text-center sm:my-12 sm:px-10 sm:py-20"
+        style={{
+          background: theme.colors.surface,
+          color: theme.colors.text,
+          '--store-radius': radius,
+          '--store-heading-font': `${theme.typography.headingFont}, sans-serif`,
+          '--store-heading-weight': theme.typography.headingWeight,
+        }}
+      >
+        <h1 className="text-3xl font-bold"
+          style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>
+          Page not found
+        </h1>
 
         <p className="mt-3 text-sm text-muted">
           This page is not available.
@@ -1133,7 +1260,8 @@ export function StorefrontV5({ pageSlug = 'home' }) {
 
         <Link
           to={storeBase || '/'}
-          className="mt-6 inline-block underline"
+          className="mt-7 inline-flex min-h-11 items-center justify-center rounded-[var(--store-button-radius)] px-5 py-3 text-sm font-semibold text-white"
+          style={{ background: color, '--store-button-radius': buttonRadius }}
         >
           Back to home
         </Link>
@@ -1148,35 +1276,55 @@ export function StorefrontV5({ pageSlug = 'home' }) {
         background: theme.colors.background,
         color: theme.colors.text,
         fontFamily: `${theme.typography.bodyFont}, sans-serif`,
+        fontWeight: theme.typography.bodyWeight,
         '--store-radius': radius,
+        '--store-button-radius': buttonRadius,
         '--store-primary': color,
+        '--store-surface': theme.colors.surface,
+        '--store-border': theme.colors.border,
+        '--store-background': theme.colors.background,
+        '--store-muted': theme.colors.muted,
+        '--store-heading-font': `${theme.typography.headingFont}, sans-serif`,
+        '--store-heading-weight': theme.typography.headingWeight,
+        '--store-section-space': sectionSpacing,
         '--store-content-width': contentWidth,
       }}
     >
+      <style>
+        {`[data-zuno-storefront-version="5"] .text-muted { color: var(--store-muted); }
+        [data-zuno-storefront-version="5"] h1,
+        [data-zuno-storefront-version="5"] h2,
+        [data-zuno-storefront-version="5"] h3,
+        [data-zuno-storefront-version="5"] h4 {
+          font-family: var(--store-heading-font);
+          font-weight: var(--store-heading-weight);
+        }`}
+      </style>
       <header
-        className="border-b"
-        style={{ borderColor: theme.colors.border }}
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        style={{ borderColor: theme.colors.border, background: `${theme.colors.background}F2` }}
       >
-        <div className="mx-auto flex min-h-16 max-w-[var(--store-content-width)] items-center justify-between gap-6 px-5">
+        <div className="mx-auto flex min-h-16 max-w-[var(--store-content-width)] items-center justify-between gap-3 px-4 sm:gap-6 sm:px-6">
           <Link
             to={storeBase || '/'}
-            className="flex items-center gap-3 font-semibold"
+            className="flex min-w-0 items-center gap-2 font-semibold sm:gap-3"
+            onClick={() => setMobileNavOpen(false)}
           >
             {storefront.identity.logo && (
               <img
                 src={storefront.identity.logo}
                 alt=""
-                className="h-9 w-9 rounded-lg object-cover"
+                className="h-9 w-9 shrink-0 rounded-lg object-cover"
               />
             )}
 
-            <span>
+            <span className="truncate">
               {storefront.identity.displayName || biz.name}
             </span>
           </Link>
 
-          <nav className="flex flex-wrap items-center justify-end gap-4 text-sm">
-            {flattenNavigation(navigation).map((item) => (
+          <nav className="hidden min-w-0 max-w-[calc(100vw-15rem)] items-center justify-start gap-4 overflow-x-auto lg:flex xl:gap-7">
+            {allNavigation.map((item) => (
               <NavigationItem
                 key={item.id}
                 item={item}
@@ -1188,7 +1336,7 @@ export function StorefrontV5({ pageSlug = 'home' }) {
               <button
                 type="button"
                 onClick={outlet.openCart}
-                className="relative p-2"
+                className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-[var(--store-surface)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                 aria-label={`Cart, ${context.cart.count} items`}
               >
                 <ShoppingBag className="h-5 w-5" />
@@ -1201,19 +1349,64 @@ export function StorefrontV5({ pageSlug = 'home' }) {
               </button>
             )}
           </nav>
+          <div className="flex shrink-0 items-center gap-1 lg:hidden">
+            {context.cart && context.capabilities.productCommerce && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileNavOpen(false);
+                  outlet.openCart();
+                }}
+                className="relative flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                aria-label={`Cart, ${context.cart.count} items`}
+              >
+                <ShoppingBag className="h-5 w-5" />
+                {context.cart.count > 0 && (
+                  <span className="absolute right-0 top-0 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
+                    style={{ background: color }}>
+                    {context.cart.count}
+                  </span>
+                )}
+              </button>
+            )}
+            {allNavigation.length > 0 && (
+              <button
+                type="button"
+                className="flex h-11 w-11 items-center justify-center rounded-full transition hover:bg-[var(--store-surface)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                aria-label={mobileNavOpen ? 'Close navigation menu' : 'Open navigation menu'}
+                aria-expanded={mobileNavOpen}
+                aria-controls="storefront-mobile-navigation"
+                onClick={() => setMobileNavOpen((open) => !open)}
+              >
+                {mobileNavOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+              </button>
+            )}
+          </div>
         </div>
+        <nav id="storefront-mobile-navigation"
+          hidden={!mobileNavOpen}
+          className="border-t px-5 py-2 lg:hidden"
+          style={{ borderColor: theme.colors.border, background: theme.colors.background }}
+          aria-label="Store navigation">
+          <div className="mx-auto max-w-[var(--store-content-width)]">
+            {allNavigation.map((item) => (
+              <NavigationItem key={item.id} item={item} context={context}
+                mobile onNavigate={() => setMobileNavOpen(false)} />
+            ))}
+          </div>
+        </nav>
       </header>
 
       {storefront.identity.announcement && (
         <div
-          className="px-4 py-3 text-center text-sm"
-          style={{ background: theme.colors.surface }}
+          className="px-4 py-3 text-center text-xs font-medium sm:text-sm"
+          style={{ background: theme.colors.surface, color: theme.colors.text }}
         >
           {storefront.identity.announcement}
         </div>
       )}
 
-      <main className="mx-auto w-full max-w-[var(--store-content-width)] space-y-14 px-5 py-10 md:py-16">
+      <main className="mx-auto flex w-full max-w-[var(--store-content-width)] flex-col gap-[var(--store-section-space)] px-4 py-8 sm:px-6 sm:py-12 md:px-8 md:py-16">
         {enabledSections.length ? (
           enabledSections.map((section) => (
             <Section
@@ -1223,19 +1416,23 @@ export function StorefrontV5({ pageSlug = 'home' }) {
             />
           ))
         ) : (
-          <section className="py-12 text-center">
-            <h1 className="text-2xl font-semibold">{page.name}</h1>
+          <section className="rounded-[var(--store-radius)] border border-dashed px-6 py-14 text-center"
+            style={{ borderColor: theme.colors.border, background: theme.colors.surface }}>
+            <h1 className="text-2xl font-semibold"
+              style={{ fontFamily: 'var(--store-heading-font)', fontWeight: 'var(--store-heading-weight)' }}>
+              {page.name}
+            </h1>
             <p className="mt-3 text-sm text-muted">This page does not have any content yet.</p>
           </section>
         )}
       </main>
 
       <footer
-        className="border-t px-5 py-10 text-sm"
-        style={{ borderColor: theme.colors.border }}
+        className="border-t px-4 py-8 text-sm sm:px-6 sm:py-10"
+        style={{ borderColor: theme.colors.border, background: theme.colors.surface }}
       >
-        <div className="mx-auto flex max-w-[var(--store-content-width)] flex-wrap justify-between gap-6">
-          <div>
+        <div className="mx-auto flex max-w-[var(--store-content-width)] flex-col justify-between gap-7 sm:flex-row sm:flex-wrap sm:gap-6">
+          <div className="min-w-0">
             <p className="font-semibold">
               {storefront.identity.displayName || biz.name}
             </p>
@@ -1247,17 +1444,13 @@ export function StorefrontV5({ pageSlug = 'home' }) {
             )}
           </div>
 
-          <div className="flex flex-wrap gap-4">
+          <div className="flex flex-wrap gap-x-5 gap-y-2 sm:justify-end">
             {flattenNavigation(footerNavigation).map((item) => (
-                <NavigationItem
-                  key={item.id}
-                  item={item}
-                  context={context}
-                />
+              <NavigationItem key={item.id} item={item} context={context} />
             ))}
           </div>
 
-          <p className="w-full text-xs text-muted">
+          <p className="text-xs text-muted sm:w-full">
             Store powered by Zuno
           </p>
         </div>
