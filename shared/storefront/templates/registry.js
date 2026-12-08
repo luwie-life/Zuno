@@ -67,9 +67,9 @@ const templates = [
             type: 'hero',
             settings: {
               eyebrow: 'THE NEW COLLECTION',
-              heading: 'Everyday pieces. Thoughtfully chosen.',
+              heading: 'Everyday products. Ready to explore.',
               description:
-                'Discover products selected for quality, function and style.',
+                'Browse the products available from this business.',
               alignment: 'left',
               imagePosition: 'right',
               primaryAction: { label: 'Shop now', type: 'navigate', target: '/products' },
@@ -78,20 +78,8 @@ const templates = [
           {
             id: 'featured-products',
             type: 'featured-products',
-            settings: { heading: 'Featured products', columns: 4 },
-            dataSource: { type: 'products', mode: 'featured', limit: 8 },
-          },
-          {
-            id: 'benefits',
-            type: 'benefits',
-            settings: {
-              heading: 'A better way to shop',
-              items: [
-                { title: 'Quality first', description: 'Products chosen with care.' },
-                { title: 'Easy ordering', description: 'A simple way to shop.' },
-                { title: 'Personal service', description: 'Support when you need it.' },
-              ],
-            },
+            settings: { heading: 'Shop the latest', columns: 4 },
+            dataSource: { type: 'products', mode: 'newest', limit: 8 },
           },
           {
             id: 'collection',
@@ -169,9 +157,9 @@ const templates = [
             type: 'hero',
             settings: {
               eyebrow: 'PROFESSIONAL SERVICES',
-              heading: 'Expert help. Real results.',
+              heading: 'Find the right support for your needs.',
               description:
-                'Discover practical services delivered with care and expertise.',
+                'Browse services and choose an appointment that works for you.',
               alignment: 'left',
               primaryAction: { label: 'Explore services', type: 'navigate', target: '/services' },
               secondaryAction: { label: 'Book a session', type: 'booking', target: '/booking' },
@@ -181,15 +169,14 @@ const templates = [
             id: 'services',
             type: 'featured-services',
             settings: { heading: 'How we can help', columns: 3 },
-            dataSource: { type: 'services', mode: 'featured', limit: 6 },
+            dataSource: { type: 'services', mode: 'published', limit: 6 },
           },
           {
             id: 'about',
             type: 'image-text',
             settings: {
               heading: 'Built around your needs',
-              description:
-                'Introduce your experience, approach and what makes your service different.',
+              description: '',
               image: '',
               imagePosition: 'right',
             },
@@ -279,8 +266,8 @@ const templates = [
           {
             id: 'featured-menu',
             type: 'featured-menu',
-            settings: { heading: 'Customer favourites', columns: 3 },
-            dataSource: { type: 'menu-items', mode: 'featured', limit: 6 },
+            settings: { heading: 'On the menu', columns: 3 },
+            dataSource: { type: 'menu-items', mode: 'published', limit: 6 },
           },
           {
             id: 'menu-categories',
@@ -293,8 +280,7 @@ const templates = [
             type: 'image-text',
             settings: {
               heading: 'Made for good moments',
-              description:
-                'Tell guests about your food, atmosphere and what makes your restaurant special.',
+              description: '',
               image: '',
               imagePosition: 'left',
             },
@@ -353,6 +339,7 @@ const templates = [
       { label: 'Home', type: 'page', target: '/' },
       { label: 'Products', type: 'products', target: '/products' },
       { label: 'Services', type: 'services', target: '/services' },
+      { label: 'Portfolio', type: 'portfolio', target: '/portfolio' },
       { label: 'Contact', type: 'contact', target: '/contact' },
     ],
     pages: [
@@ -378,22 +365,33 @@ const templates = [
           {
             id: 'products',
             type: 'featured-products',
-            settings: { heading: 'Popular products', columns: 4 },
-            dataSource: { type: 'products', mode: 'featured', limit: 8 },
+            settings: { heading: 'Explore products', columns: 4 },
+            dataSource: { type: 'products', mode: 'newest', limit: 8 },
+          },
+          {
+            id: 'product-collections',
+            type: 'product-collection',
+            settings: { heading: 'Shop by category', columns: 3 },
+            dataSource: { type: 'product-categories', mode: 'all', limit: 6 },
           },
           {
             id: 'services',
             type: 'featured-services',
             settings: { heading: 'Our services', columns: 3 },
-            dataSource: { type: 'services', mode: 'featured', limit: 6 },
+            dataSource: { type: 'services', mode: 'published', limit: 6 },
+          },
+          {
+            id: 'portfolio',
+            type: 'portfolio-grid',
+            settings: { heading: 'Our work', columns: 3 },
+            dataSource: { type: 'projects', mode: 'published', limit: 6 },
           },
           {
             id: 'about',
             type: 'rich-text',
             settings: {
-              heading: 'One business. More ways to help.',
-              content:
-                'Introduce your business, explain your approach and help customers understand everything you offer.',
+              heading: 'About this business',
+              content: '',
             },
           },
           {
@@ -552,12 +550,6 @@ function createSystemPages(businessType) {
             type: 'menu-categories',
             settings: { heading: 'Browse categories' },
             dataSource: { type: 'menu-categories', mode: 'all', limit: 100 },
-          },
-          {
-            id: 'menu-items',
-            type: 'featured-menu',
-            settings: { heading: 'Our menu', columns: 3 },
-            dataSource: { type: 'menu-items', mode: 'published', limit: 100 },
           },
         ],
       },

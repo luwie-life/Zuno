@@ -1,6 +1,6 @@
 
 import React, { Suspense, lazy } from 'react';
-import { Link, Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useOutletContext } from 'react-router-dom';
 import {
   AdminLayout,
   AppLayout,
@@ -242,9 +242,15 @@ function StoreRoutes({ merchantSlug }) {
        
           <Route path="/store/:slug" element={<StoreLayout />}>
             <Route index element={<StorefrontHome />} />
-            <Route path="services" element={<StoreServices />} />
+            <Route
+              path="services"
+              element={<StorefrontSystemPage pageSlug="services" LegacyPage={StoreServices} />}
+            />
             <Route path="services/:id" element={<StoreService />} />
-            <Route path="portfolio" element={<StorePortfolio />} />
+            <Route
+              path="portfolio"
+              element={<StorefrontSystemPage pageSlug="portfolio" LegacyPage={StorePortfolio} />}
+            />
             <Route path="portfolio/:projectSlug" element={<StorePortfolioProject />} />
             <Route path="p/:id" element={<StoreProduct />} />
             <Route path="checkout" element={<StoreCheckout />} />
@@ -254,9 +260,15 @@ function StoreRoutes({ merchantSlug }) {
 
           <Route path="/s/:slug" element={<StoreLayout />}>
             <Route index element={<StorefrontHome />} />
-            <Route path="services" element={<StoreServices />} />
+            <Route
+              path="services"
+              element={<StorefrontSystemPage pageSlug="services" LegacyPage={StoreServices} />}
+            />
             <Route path="services/:id" element={<StoreService />} />
-            <Route path="portfolio" element={<StorePortfolio />} />
+            <Route
+              path="portfolio"
+              element={<StorefrontSystemPage pageSlug="portfolio" LegacyPage={StorePortfolio} />}
+            />
             <Route path="portfolio/:projectSlug" element={<StorePortfolioProject />} />
             <Route path="p/:id" element={<StoreProduct />} />
             <Route path="checkout" element={<StoreCheckout />} />
@@ -269,6 +281,17 @@ function StoreRoutes({ merchantSlug }) {
       </Routes>
     </ErrorBoundary>
   );
+}
+
+function StorefrontSystemPage({ pageSlug, LegacyPage }) {
+  const { biz } = useOutletContext() || {};
+  const storefront = biz?.storefront?.config || biz?.storefront || {};
+
+  if (Number(storefront.version) === 5) {
+    return <StorefrontHome pageSlug={pageSlug} />;
+  }
+
+  return <LegacyPage />;
 }
 
 export default function App() {
@@ -307,9 +330,15 @@ export default function App() {
 
           <Route path="/store/:slug" element={<StoreLayout />}>
             <Route index element={<StorefrontHome />} />
-            <Route path="services" element={<StoreServices />} />
+            <Route
+              path="services"
+              element={<StorefrontSystemPage pageSlug="services" LegacyPage={StoreServices} />}
+            />
             <Route path="services/:id" element={<StoreService />} />
-            <Route path="portfolio" element={<StorePortfolio />} />
+            <Route
+              path="portfolio"
+              element={<StorefrontSystemPage pageSlug="portfolio" LegacyPage={StorePortfolio} />}
+            />
             <Route path="portfolio/:projectSlug" element={<StorePortfolioProject />} />
             <Route path="p/:id" element={<StoreProduct />} />
             <Route path="checkout" element={<StoreCheckout />} />
@@ -320,9 +349,15 @@ export default function App() {
 
           <Route path="/s/:slug" element={<StoreLayout />}>
             <Route index element={<StorefrontHome />} />
-            <Route path="services" element={<StoreServices />} />
+            <Route
+              path="services"
+              element={<StorefrontSystemPage pageSlug="services" LegacyPage={StoreServices} />}
+            />
             <Route path="services/:id" element={<StoreService />} />
-            <Route path="portfolio" element={<StorePortfolio />} />
+            <Route
+              path="portfolio"
+              element={<StorefrontSystemPage pageSlug="portfolio" LegacyPage={StorePortfolio} />}
+            />
             <Route path="portfolio/:projectSlug" element={<StorePortfolioProject />} />
             <Route path="p/:id" element={<StoreProduct />} />
             <Route path="checkout" element={<StoreCheckout />} />

@@ -458,12 +458,27 @@ export function normalizeDataSource(input = {}) {
     'category',
     'manual',
   ];
+  const mode = modes.includes(input.mode) ? input.mode : 'all';
+  const defaultSort = {
+    products: mode === 'manual' ? 'default' : 'newest',
+    'product-categories': 'name-asc',
+    services: 'name-asc',
+    projects: 'featured',
+    'menu-categories': 'sort-order',
+    'menu-items': 'sort-order',
+    testimonials: 'default',
+  }[type] || 'default';
+  const configuredSort = cleanText(input.sort, 50);
+  const sort = !configuredSort ||
+    (configuredSort === 'newest' && (type !== 'products' || mode === 'manual'))
+    ? defaultSort
+    : configuredSort;
 
   return {
     type,
-    mode: modes.includes(input.mode) ? input.mode : 'all',
+    mode,
     limit: Math.max(1, Math.min(100, Number(input.limit) || 8)),
-    sort: cleanText(input.sort, 50) || 'newest',
+    sort,
     categoryId: cleanText(input.categoryId, 120),
     itemIds: Array.isArray(input.itemIds)
       ? input.itemIds.slice(0, 100).map((id) => cleanText(id, 120)).filter(Boolean)
