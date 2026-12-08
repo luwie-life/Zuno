@@ -2141,13 +2141,21 @@ function Section({ section, context }) {
   );
 }
 
-export function StorefrontV5({ pageSlug = 'home' }) {
+export function StorefrontV5({
+  pageSlug = 'home',
+  biz: suppliedBiz,
+  storefront: suppliedStorefront,
+  slug: suppliedSlug,
+  storeBase: suppliedStoreBase,
+  cart: suppliedCart,
+  openCart: suppliedOpenCart,
+}) {
   const outlet = useOutletContext() || {};
-  const biz = outlet.biz || {};
+  const biz = suppliedBiz ?? outlet.biz ?? {};
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const rawStorefront = useMemo(
-    () => biz.storefront?.config || biz.storefront || {},
-    [biz.storefront]
+    () => suppliedStorefront ?? biz.storefront?.config ?? biz.storefront ?? {},
+    [suppliedStorefront, biz.storefront]
   );
   const templateId = rawStorefront.templateId || biz.storefront?.templateId || '';
   const template = useMemo(
@@ -2217,7 +2225,8 @@ export function StorefrontV5({ pageSlug = 'home' }) {
 
   const theme = storefront.theme;
   const color = theme.colors.primary;
-  const storeBase = outlet.storeBase ?? `/store/${biz.slug || ''}`;
+  const storeBase =
+    suppliedStoreBase ?? outlet.storeBase ?? `/store/${biz.slug || ''}`;
 
   const capabilities = getBusinessCapabilitiesV5(biz.businessType);
   const businessType = normalizeBusinessType(biz.businessType);
@@ -2235,15 +2244,15 @@ export function StorefrontV5({ pageSlug = 'home' }) {
 
   const context = {
     biz,
-    slug: outlet.slug || biz.slug,
+    slug: suppliedSlug ?? outlet.slug ?? biz.slug,
     storeBase,
     color,
     theme,
     businessType,
     capabilities,
     contact,
-    cart: outlet.cart,
-    openCart: outlet.openCart,
+    cart: suppliedCart !== undefined ? suppliedCart : outlet.cart,
+    openCart: suppliedOpenCart !== undefined ? suppliedOpenCart : outlet.openCart,
     storefront,
     pageSlug: String(page?.slug || '').replace(/^\/+|\/+$/g, ''),
   };

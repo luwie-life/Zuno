@@ -17,18 +17,17 @@ import { api } from '../../lib/api.js';
 import { useAuth } from '../../lib/auth.jsx';
 import {
   getStorefrontTemplates,
-  getTemplateCategories,
-  applyStorefrontTemplate,
-} from '../../lib/storefrontTemplates.js';
-import GuidedSectionContent from '../../components/storefront/GuidedSectionContent.jsx';
+  getStorefrontTemplate,
+  createStorefrontFromTemplate,
+} from '@shared/storefront/templates/registry.js';
 import {
-  createEditableTemplateSection,
-} from '../../lib/storefrontTemplateElements.js';
-
-import {
+  normalizeBusinessType,
+  normalizeStorefront,
+} from '@shared/storefront/contract.js';
+import GuidedSectionContent, {
   getGuidedSectionKey,
 } from '../../components/storefront/GuidedSectionContent.jsx';
-import { StorefrontRenderer } from '../StorefrontHome.jsx';
+import { StorefrontV5 } from '../StorefrontV5.jsx';
 
 const palettes = [
   { name: 'Zuno Forest', colors: ['#0B3D2E', '#1C6F52', '#D7F36A'] },
@@ -53,20 +52,195 @@ const fieldClass =
 const labelClass =
   'mb-2 block text-xs font-semibold uppercase tracking-wide text-[#68756D]';
 
-function guessCategory(value = '') {
-  const text = value.toLowerCase();
+const normalizedPageSlug = (slug) =>
+  String(slug || '').replace(/^\/+|\/+$/g, '') || 'home';
 
-  if (/fashion|cloth|wear|boutique|apparel|shoe/.test(text)) return 'Fashion';
-  if (/beauty|cosmetic|makeup|skincare/.test(text)) return 'Beauty';
-  if (/food|restaurant|cafe|catering|bakery|kitchen/.test(text)) return 'Food';
-  if (/salon|barber|hair|spa|wellness/.test(text)) return 'Beauty Services';
-  if (/portfolio|photograph|creative|design|artist/.test(text)) return 'Portfolio';
-  if (/fitness|gym|coach|training/.test(text)) return 'Fitness & Coaching';
-  if (/property|real estate|estate|housing/.test(text)) return 'Property';
-  if (/cleaning|plumbing|electric|home service/.test(text)) return 'Home Services';
-  if (/service|consult|professional|legal|account/.test(text)) return 'Services';
+const sameValue = (left, right) =>
+  JSON.stringify(left) === JSON.stringify(right);
 
-  return 'All';
+function preserveEditedValue(nextValue, currentValue, defaultValue) {
+  if (currentValue === undefined) return nextValue;
+  if (defaultValue === undefined) return currentValue;
+  if (sameValue(currentValue, defaultValue)) return nextValue;
+
+  if (
+    currentValue &&
+    nextValue &&
+    defaultValue &&
+    typeof currentValue === 'object' &&
+    typeof nextValue === 'object' &&
+    typeof defaultValue === 'object' &&
+    !Array.isArray(currentValue) &&
+    !Array.isArray(nextValue) &&
+    !Array.isArray(defaultValue)
+  ) {
+    const merged = { ...nextValue };
+    for (const key of Object.keys(currentValue)) {
+      merged[key] = preserveEditedValue(
+        nextValue[key],
+        currentValue[key],
+        defaultValue[key]
+      );
+    }
+    return merged;
+  }
+
+  return currentValue;
+}
+
+function mergeTemplateContent(nextConfig, currentConfig, previousDefaults) {
+  if (!currentConfig || Number(currentConfig.version) !== 5) return nextConfig;
+
+  const currentPages = new Map(
+    currentConfig.pages.map((page) => [normalizedPageSlug(page.slug), page])
+  );
+  const defaultPages = new Map(
+    (previousDefaults?.pages || []).map((page) => [
+      normalizedPageSlug(page.slug),
+      page,
+    ])
+  );
+  const nextPageSlugs = new Set(
+    nextConfig.pages.map((page) => normalizedPageSlug(page.slug))
+  );
+
+  const pages = nextConfig.pages.map((page) => {
+    const pageKey = normalizedPageSlug(page.slug);
+    const oldPage = currentPages.get(pageKey);
+    if (!oldPage) return page;
+
+    const defaultPage = defaultPages.get(pageKey);
+    const defaultSections = new Map(
+      (defaultPage?.sections || []).map((section) => [section.id, section])
+    );
+    const matchedSections = new Set();
+    const sections = page.sections.map((section) => {
+      let oldSection = oldPage.sections.find(
+        (candidate) =>
+          candidate.id === section.id &&
+          candidate.type === section.type &&
+          !matchedSections.has(candidate.id)
+      );
+
+      if (!oldSection) {
+        oldSection = oldPage.sections.find(
+          (candidate) =>
+            candidate.type === section.type &&
+            defaultSections.has(candidate.id) &&
+            !matchedSections.has(candidate.id)
+        );
+      }
+
+      if (!oldSection) return section;
+      matchedSections.add(oldSection.id);
+      const oldDefaults = defaultSections.get(oldSection.id);
+
+      return {
+        ...section,
+        enabled: preserveEditedValue(
+          section.enabled,
+          oldSection.enabled,
+          oldDefaults?.enabled
+        ),
+        settings: preserveEditedValue(
+          section.settings,
+          oldSection.settings,
+          oldDefaults?.settings
+        ),
+        dataSource: preserveEditedValue(
+          section.dataSource,
+          oldSection.dataSource,
+          oldDefaults?.dataSource
+        ),
+        blocks: preserveEditedValue(
+          section.blocks,
+          oldSection.blocks,
+          oldDefaults?.blocks
+        ),
+      };
+    });
+
+    const retainedSections = oldPage.sections.filter((section) => {
+      if (matchedSections.has(section.id)) return false;
+      const oldDefaults = defaultSections.get(section.id);
+      if (!oldDefaults) return true;
+
+      const hasEquivalentSection = page.sections.some(
+        (candidate) => candidate.type === section.type
+      );
+      return !hasEquivalentSection && !sameValue(section, oldDefaults);
+    });
+
+    return {
+      ...page,
+      name: preserveEditedValue(page.name, oldPage.name, defaultPage?.name),
+      enabled: preserveEditedValue(
+        page.enabled,
+        oldPage.enabled,
+        defaultPage?.enabled
+      ),
+      settings: preserveEditedValue(
+        page.settings,
+        oldPage.settings,
+        defaultPage?.settings
+      ),
+      sections: [...sections, ...retainedSections],
+    };
+  });
+
+  const extraPages = currentConfig.pages.filter(
+    (page) => !nextPageSlugs.has(normalizedPageSlug(page.slug))
+  );
+  const oldNavigationDefaults = previousDefaults?.navigation;
+
+  return normalizeStorefront({
+    ...nextConfig,
+    identity: { ...nextConfig.identity, ...currentConfig.identity },
+    contact: { ...nextConfig.contact, ...currentConfig.contact },
+    seo: { ...nextConfig.seo, ...currentConfig.seo },
+    socialLinks: currentConfig.socialLinks,
+    domain: currentConfig.domain,
+    theme: {
+      colors: preserveEditedValue(
+        nextConfig.theme.colors,
+        currentConfig.theme.colors,
+        previousDefaults?.theme.colors
+      ),
+      typography: preserveEditedValue(
+        nextConfig.theme.typography,
+        currentConfig.theme.typography,
+        previousDefaults?.theme.typography
+      ),
+      tokens: preserveEditedValue(
+        nextConfig.theme.tokens,
+        currentConfig.theme.tokens,
+        previousDefaults?.theme.tokens
+      ),
+    },
+    layout: preserveEditedValue(
+      nextConfig.layout,
+      currentConfig.layout,
+      previousDefaults?.layout
+    ),
+    navigation: {
+      primary: oldNavigationDefaults &&
+      sameValue(
+        currentConfig.navigation.primary,
+        oldNavigationDefaults.primary
+      )
+        ? nextConfig.navigation.primary
+        : currentConfig.navigation.primary,
+      footer: oldNavigationDefaults &&
+      sameValue(
+        currentConfig.navigation.footer,
+        oldNavigationDefaults.footer
+      )
+        ? nextConfig.navigation.footer
+        : currentConfig.navigation.footer,
+    },
+    pages: [...pages, ...extraPages],
+    publishing: currentConfig.publishing,
+  });
 }
 
 function ColorField({ label, value, onChange }) {
@@ -95,6 +269,7 @@ function ColorField({ label, value, onChange }) {
 
 function TemplateCard({ item, selected, onClick }) {
   const theme = item.theme || {};
+  const colors = theme.colors || {};
   const sections = item.pages?.[0]?.sections || [];
   const hero = sections.find((section) => section.type === 'hero');
   const content = sections.filter(
@@ -113,18 +288,18 @@ function TemplateCard({ item, selected, onClick }) {
     >
       <div
         className="relative h-44 overflow-hidden p-3"
-        style={{ background: theme.backgroundColor || '#F6F7F5' }}
+        style={{ background: colors.background || '#F6F7F5' }}
       >
         <div
           className="mx-auto h-full max-w-[250px] overflow-hidden rounded-lg border border-black/10 shadow-lg"
           style={{
-            background: theme.backgroundColor || '#FFFFFF',
-            color: theme.textColor || '#222222',
+            background: colors.background || '#FFFFFF',
+            color: colors.text || '#222222',
           }}
         >
           <div
             className="flex h-7 items-center justify-between border-b px-3"
-            style={{ borderColor: theme.borderColor || '#E5E7EB' }}
+            style={{ borderColor: colors.border || '#E5E7EB' }}
           >
             <span className="text-[8px] font-bold tracking-wide">YOUR BRAND</span>
             <span className="text-[7px]">MENU　☰</span>
@@ -133,21 +308,21 @@ function TemplateCard({ item, selected, onClick }) {
           <div
             className="flex h-[82px] flex-col justify-center px-4"
             style={{
-              background: theme.surfaceColor || '#F0F0F0',
+              background: colors.surface || '#F0F0F0',
             }}
           >
             <span
               className="mb-1 text-[6px] font-bold uppercase tracking-widest"
-              style={{ color: theme.primaryColor }}
+              style={{ color: colors.primary }}
             >
               {item.category}
             </span>
             <span className="max-w-[170px] text-[12px] font-bold leading-tight">
-              {hero?.settings?.title || item.name}
+              {hero?.settings?.heading || item.name}
             </span>
             <span
               className="mt-2 w-fit rounded px-2 py-1 text-[6px] font-semibold text-white"
-              style={{ background: theme.primaryColor }}
+              style={{ background: colors.primary }}
             >
               EXPLORE
             </span>
@@ -161,17 +336,17 @@ function TemplateCard({ item, selected, onClick }) {
                   style={{
                     background:
                       index === 1
-                        ? theme.accentColor
-                        : theme.surfaceColor || '#EEEEEE',
+                        ? colors.accent
+                        : colors.surface || '#EEEEEE',
                   }}
                 />
                 <div
                   className="mt-1 h-1 w-4/5 rounded"
-                  style={{ background: theme.textColor, opacity: 0.45 }}
+                  style={{ background: colors.text, opacity: 0.45 }}
                 />
                 <div
                   className="mt-1 h-1 w-1/2 rounded"
-                  style={{ background: theme.textColor, opacity: 0.2 }}
+                  style={{ background: colors.text, opacity: 0.2 }}
                 />
               </div>
             ))}
@@ -194,7 +369,7 @@ function TemplateCard({ item, selected, onClick }) {
             </p>
           </div>
           <div className="flex shrink-0 gap-1">
-            {[theme.primaryColor, theme.secondaryColor, theme.accentColor].map(
+            {[colors.primary, colors.secondary, colors.accent].map(
               (color, index) => (
                 <span
                   key={index}
@@ -223,13 +398,20 @@ export default function GuidedStorefrontSetup() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [savedTemplateId, setSavedTemplateId] = useState('');
+  const [savedConfig, setSavedConfig] = useState(null);
+  const [hasLegacyConfig, setHasLegacyConfig] = useState(false);
   const [sectionOverrides, setSectionOverrides] = useState({});
   const [previewDevice, setPreviewDevice] = useState('desktop');
 
-  const categories = useMemo(() => getTemplateCategories(), []);
-  const [category, setCategory] = useState(
-    () => guessCategory(business.category || '')
+  const compatibleTemplates = useMemo(
+    () => getStorefrontTemplates({ businessType }),
+    [businessType]
   );
+  const categories = useMemo(
+    () => ['All', ...new Set(compatibleTemplates.map((item) => item.category))],
+    [compatibleTemplates]
+  );
+  const [category, setCategory] = useState('All');
 
   const [details, setDetails] = useState({
     name: business.name || '',
@@ -246,78 +428,98 @@ export default function GuidedStorefrontSetup() {
     secondary: '#12201A',
     accent: '#D7F36A',
   });
+  const [colorsCustomized, setColorsCustomized] = useState(false);
 
   const [announcement, setAnnouncement] = useState('');
   const [templateId, setTemplateId] = useState('');
 
   const templates = useMemo(
-    () =>
-      getStorefrontTemplates({
-        businessType,
-        category,
-      }),
-    [businessType, category]
+    () => compatibleTemplates.filter(
+      (item) => category === 'All' || item.category === category
+    ),
+    [compatibleTemplates, category]
   );
 
-  const selectedTemplate = templates.find((item) => item.id === templateId);
+  const selectedTemplate = compatibleTemplates.find(
+    (item) => item.id === templateId
+  );
 
-    const previewConfig = useMemo(() => {
+  const previewConfig = useMemo(() => {
     if (!selectedTemplate) return null;
 
-    const config = applyStorefrontTemplate({}, selectedTemplate.id, {
+    let config = createStorefrontFromTemplate({
       businessType,
       businessName: details.name,
+      templateId: selectedTemplate.id,
     });
 
-    config.pages = (config.pages || []).map((page, pageIndex) => {
-      if (pageIndex !== 0) return page;
+    let previousDefaults = null;
+    if (
+      savedConfig &&
+      Number(savedConfig.version) === 5 &&
+      savedConfig.templateId
+    ) {
+      const previousTemplate = getStorefrontTemplate(savedConfig.templateId);
+      if (
+        previousTemplate?.businessTypes.includes(
+          normalizeBusinessType(businessType)
+        )
+      ) {
+        previousDefaults = createStorefrontFromTemplate({
+          businessType,
+          businessName: details.name,
+          templateId: previousTemplate.id,
+        });
+      }
+      config = mergeTemplateContent(config, savedConfig, previousDefaults);
+    }
 
+    config.pages = config.pages.map((page, pageIndex) => {
+      if (page.type !== 'home' && pageIndex !== 0) return page;
       const counts = {};
 
       return {
         ...page,
-        sections: (page.sections || []).map((section) => {
+        sections: page.sections.map((section) => {
           const sectionKey = getGuidedSectionKey(section, counts);
-          const overrides = sectionOverrides[sectionKey] || {};
-
-          return createEditableTemplateSection({
+          return {
             ...section,
             settings: {
-              ...(section.settings || {}),
-              ...overrides,
+              ...section.settings,
+              ...(sectionOverrides[sectionKey] || {}),
             },
-          });
+          };
         }),
       };
     });
 
-    config.identity = {
-      ...(config.identity || {}),
-      displayName: details.name.trim(),
-      tagline: details.tagline.trim(),
-      description: details.description.trim(),
-      announcement: announcement.trim(),
-    };
-
-    config.contact = {
-      ...(config.contact || {}),
-      phone: details.phone.trim(),
-      whatsapp: details.whatsapp.trim(),
-      address: details.address.trim(),
-    };
-
-    config.theme = {
-      ...config.theme,
-      primaryColor: colors.primary,
-      secondaryColor: colors.secondary,
-      accentColor: colors.accent,
-    };
-
-    config.primaryColor = colors.primary;
-    config.templateId = selectedTemplate.id;
-    config.templateName = selectedTemplate.name;
-
-    return config;
+    return normalizeStorefront({
+      ...config,
+      version: 5,
+      templateId: selectedTemplate.id,
+      identity: {
+        ...config.identity,
+        displayName: details.name.trim(),
+        tagline: details.tagline.trim(),
+        description: details.description.trim(),
+        announcement: announcement.trim(),
+      },
+      contact: {
+        ...config.contact,
+        phone: details.phone.trim(),
+        whatsapp: details.whatsapp.trim(),
+        address: details.address.trim(),
+      },
+      theme: {
+        ...config.theme,
+        colors: {
+          ...config.theme.colors,
+          primary: colors.primary,
+          secondary: colors.secondary,
+          accent: colors.accent,
+        },
+      },
+    });
   }, [
     selectedTemplate,
     businessType,
@@ -325,6 +527,7 @@ export default function GuidedStorefrontSetup() {
     colors,
     announcement,
     sectionOverrides,
+    savedConfig,
   ]);
 
   useEffect(() => {
@@ -339,25 +542,84 @@ export default function GuidedStorefrontSetup() {
         if (cancelled) return;
 
         const saved = result.storefront || {};
-        const config = saved.config || {};
+        const config = saved.config || saved;
+        const savedV5Config = Number(config.version) === 5
+          ? normalizeStorefront(config)
+          : null;
+        const savedTemplate = savedV5Config
+          ? getStorefrontTemplate(savedV5Config.templateId)
+          : null;
+        const savedTemplateIsCompatible = savedTemplate?.businessTypes.includes(
+          normalizeBusinessType(businessType)
+        );
+        const persistedTemplateId = savedTemplateIsCompatible
+          ? savedV5Config.templateId
+          : '';
 
-        setSavedTemplateId(saved.templateId || config.templateId || '');
-        setTemplateId(saved.templateId || config.templateId || '');
+        setSavedConfig(savedV5Config);
+        setSavedTemplateId(persistedTemplateId);
+        setTemplateId(persistedTemplateId);
+        setHasLegacyConfig(
+          !savedV5Config &&
+          Number(config.version) !== 5 &&
+          ((saved.config && Object.keys(config).length > 0) ||
+            (Array.isArray(config.pages) && config.pages.length > 0))
+        );
+
+        if (savedV5Config) {
+          setDetails((current) => ({
+            ...current,
+            name: savedV5Config.identity.displayName || current.name,
+            tagline: savedV5Config.identity.tagline || current.tagline,
+            description:
+              savedV5Config.identity.description || current.description,
+            phone: savedV5Config.contact.phone || current.phone,
+            whatsapp: savedV5Config.contact.whatsapp || current.whatsapp,
+            address: savedV5Config.contact.address || current.address,
+          }));
+          setAnnouncement(savedV5Config.identity.announcement || '');
+        }
 
         if (saved.guided) {
           const guided = saved.guided;
 
           setDetails((current) => ({ ...current, ...(guided.details || {}) }));
-          setCategory(guided.category || category);
+          if (categories.includes(guided.category)) {
+            setCategory(guided.category);
+          }
           setAnnouncement(guided.announcement || '');
 
-          if (guided.colors) setColors(guided.colors);
+          if (guided.colors) {
+            setColors(guided.colors);
+            setColorsCustomized(
+              !savedTemplate ||
+              ['primary', 'secondary', 'accent'].some(
+                (key) =>
+                  guided.colors[key] !== savedTemplate.theme.colors[key]
+              )
+            );
+          }
+        } else if (savedV5Config) {
+          setColors({
+            primary: savedV5Config.theme.colors.primary,
+            secondary: savedV5Config.theme.colors.secondary,
+            accent: savedV5Config.theme.colors.accent,
+          });
+          setColorsCustomized(
+            !savedTemplate ||
+            ['primary', 'secondary', 'accent'].some(
+              (key) =>
+                savedV5Config.theme.colors[key] !==
+                savedTemplate.theme.colors[key]
+            )
+          );
         } else if (config.theme) {
           setColors({
             primary: config.theme.primaryColor || '#0B3D2E',
             secondary: config.theme.secondaryColor || '#12201A',
             accent: config.theme.accentColor || '#D7F36A',
           });
+          setColorsCustomized(true);
         }
       } catch (err) {
         if (!cancelled) setError(err.message || 'Could not load storefront settings.');
@@ -370,24 +632,39 @@ export default function GuidedStorefrontSetup() {
     return () => {
       cancelled = true;
     };
-  }, [business._id]);
+  }, [business._id, businessType, categories]);
 
   useEffect(() => {
-    if (templateId && !templates.some((item) => item.id === templateId)) {
+    if (
+      templateId &&
+      !compatibleTemplates.some((item) => item.id === templateId)
+    ) {
       setTemplateId('');
     }
-  }, [category, businessType]);
+  }, [businessType, compatibleTemplates, templateId]);
+
+  const chooseTemplate = (template) => {
+    if (previewConfig) {
+      setSavedConfig(previewConfig);
+      setSectionOverrides({});
+    }
+    setTemplateId(template.id);
+    if (!colorsCustomized) {
+      setColors({
+        primary: template.theme.colors.primary,
+        secondary: template.theme.colors.secondary,
+        accent: template.theme.colors.accent,
+      });
+    }
+  };
 
   const updateDetails = (key, value) => {
     setDetails((current) => ({ ...current, [key]: value }));
   };
 
   const updateColor = (key, value) => {
-    if (/^#[0-9A-F]{6}$/.test(value)) {
-      setColors((current) => ({ ...current, [key]: value }));
-    } else {
-      setColors((current) => ({ ...current, [key]: value }));
-    }
+    setColors((current) => ({ ...current, [key]: value }));
+    setColorsCustomized(true);
   };
 
   const choosePalette = (palette) => {
@@ -396,6 +673,7 @@ export default function GuidedStorefrontSetup() {
       secondary: palette.colors[1],
       accent: palette.colors[2],
     });
+    setColorsCustomized(true);
   };
 
   const canContinue = () => {
@@ -404,7 +682,7 @@ export default function GuidedStorefrontSetup() {
       return false;
     }
 
-    if (step === 2 && !templateId) {
+    if (step === 2 && !selectedTemplate) {
       setError('Choose a storefront design to continue.');
       return false;
     }
@@ -414,39 +692,52 @@ export default function GuidedStorefrontSetup() {
   };
 
   const togglePublishing = async () => {
-  setPublishing(true);
-  setPublishError('');
-  setNotice('');
-
-  try {
     const publish = !business.storePublished;
+    if (publish && (!selectedTemplate || savedTemplateId !== templateId)) {
+      setPublishError('Save a compatible V5 template before publishing.');
+      return;
+    }
 
-    await api('/businesses/current/publish', {
-      method: 'POST',
-      biz: true,
-      body: { publish },
-    });
+    setPublishing(true);
+    setPublishError('');
+    setNotice('');
 
-    await refresh();
+    try {
+      await api('/businesses/current/publish', {
+        method: 'POST',
+        biz: true,
+        body: { publish },
+      });
 
-    setNotice(
-      publish
-        ? 'Your storefront is now live.'
-        : 'Your storefront has been unpublished.'
-    );
-  } catch (err) {
-    setPublishError(
-      err.message || 'Could not update your storefront publishing status.'
-    );
-  } finally {
-    setPublishing(false);
-  }
-};
+      await refresh();
+
+      setNotice(
+        publish
+          ? 'Your storefront is now live.'
+          : 'Your storefront has been unpublished.'
+      );
+    } catch (err) {
+      setPublishError(
+        err.message || 'Could not update your storefront publishing status.'
+      );
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const save = async () => {
-    if (!selectedTemplate) {
+    if (!selectedTemplate || !previewConfig) {
       setError('Choose a valid template before saving.');
       setStep(2);
+      return;
+    }
+
+    if (
+      hasLegacyConfig &&
+      !window.confirm(
+        'Saving this V5 storefront replaces the existing legacy storefront layout. Your products, services and orders are not affected. Continue?'
+      )
+    ) {
       return;
     }
 
@@ -455,65 +746,11 @@ export default function GuidedStorefrontSetup() {
     setNotice('');
 
     try {
-      const config = applyStorefrontTemplate(
-        {},
-        selectedTemplate.id,
-        {
-          businessType,
-          businessName: details.name,
-        }
-      );
-
-      config.pages = (config.pages || []).map((page, pageIndex) => {
-        if (pageIndex !== 0) return page;
-
-const sections = page.sections || [];
-const counts = {};
-
-return {
-  ...page,
-  sections: sections.map((section) => {
-    const sectionKey = getGuidedSectionKey(section, counts);
-            const overrides = sectionOverrides[sectionKey] || {};
-
-            const updatedSection = {
-              ...section,
-              settings: {
-                ...(section.settings || {}),
-                ...overrides,
-              },
-            };
-
-            return createEditableTemplateSection(updatedSection);
-          }),
-        };
+      const config = normalizeStorefront({
+        ...previewConfig,
+        version: 5,
+        templateId: selectedTemplate.id,
       });
-
-      config.identity = {
-        ...(config.identity || {}),
-        displayName: details.name.trim(),
-        tagline: details.tagline.trim(),
-        description: details.description.trim(),
-        announcement: announcement.trim(),
-      };
-
-      config.contact = {
-        ...(config.contact || {}),
-        phone: details.phone.trim(),
-        whatsapp: details.whatsapp.trim(),
-        address: details.address.trim(),
-      };
-
-      config.theme = {
-        ...config.theme,
-        primaryColor: colors.primary,
-        secondaryColor: colors.secondary,
-        accentColor: colors.accent,
-      };
-
-      config.primaryColor = colors.primary;
-      config.templateId = selectedTemplate.id;
-      config.templateName = selectedTemplate.name;
 
       const guided = {
         version: 1,
@@ -540,6 +777,8 @@ return {
       });
 
       setSavedTemplateId(selectedTemplate.id);
+      setSavedConfig(config);
+      setHasLegacyConfig(false);
       setNotice('Your storefront setup has been saved.');
       await refresh();
     } catch (err) {
@@ -626,7 +865,12 @@ return {
     <button
       type="button"
       onClick={togglePublishing}
-      disabled={publishing || !savedTemplateId || !business.slug}
+      disabled={
+        publishing ||
+        !business.slug ||
+        (!business.storePublished &&
+          (!selectedTemplate || savedTemplateId !== templateId))
+      }
       className={`shrink-0 rounded-xl px-5 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
         business.storePublished
           ? 'border border-[#DCE2DD] bg-white text-[#68756D] hover:bg-[#F6F7F5]'
@@ -641,9 +885,15 @@ return {
     </button>
   </div>
 
-  {!savedTemplateId && (
+  {!business.storePublished &&
+    (!selectedTemplate || savedTemplateId !== templateId) && (
     <p className="mt-3 text-xs text-[#87928A]">
-      Save your storefront design before publishing.
+      Save the selected V5 design before publishing.
+    </p>
+  )}
+  {hasLegacyConfig && (
+    <p className="mt-3 text-xs text-amber-700">
+      Your existing legacy storefront stays unchanged until you choose a V5 design and confirm saving it.
     </p>
   )}
 
@@ -717,10 +967,7 @@ return {
                   <input
                     className={fieldClass}
                     value={details.category}
-                    onChange={(e) => {
-                      updateDetails('category', e.target.value);
-                      setCategory(guessCategory(e.target.value));
-                    }}
+                    onChange={(e) => updateDetails('category', e.target.value)}
                     placeholder="e.g. Fashion, catering, consulting"
                   />
                 </div>
@@ -881,10 +1128,7 @@ return {
                 <select
                   className={`${fieldClass} max-w-xs`}
                   value={category}
-                  onChange={(e) => {
-                    setCategory(e.target.value);
-                    setTemplateId('');
-                  }}
+                  onChange={(e) => setCategory(e.target.value)}
                 >
                   {categories.map((item) => (
                     <option key={item} value={item}>
@@ -904,7 +1148,7 @@ return {
                       key={item.id}
                       item={item}
                       selected={templateId === item.id}
-                      onClick={() => setTemplateId(item.id)}
+                      onClick={() => chooseTemplate(item)}
                     />
                   ))}
                 </div>
@@ -956,7 +1200,7 @@ return {
     </div>
 
     <GuidedSectionContent
-      template={selectedTemplate}
+      template={previewConfig}
       values={sectionOverrides}
       onChange={setSectionOverrides}
     />
@@ -1028,13 +1272,12 @@ return {
     }`}
   >
     {previewConfig && (
-      <StorefrontRenderer
+      <StorefrontV5
         pageSlug="home"
         biz={{
           ...business,
           name: details.name,
           category: details.category,
-          about: details.description,
           description: details.description,
           tagline: details.tagline,
           phone: details.phone,
@@ -1042,10 +1285,8 @@ return {
           address: details.address,
           brandColor: colors.primary,
         }}
-        categories={[]}
         cart={null}
         slug={business.slug || ''}
-        color={colors.primary}
         storeBase={business.slug ? `/s/${business.slug}` : '/s'}
         storefront={previewConfig}
       />

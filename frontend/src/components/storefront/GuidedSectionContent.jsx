@@ -4,14 +4,28 @@ import ImageUploader from './ImageUploader.jsx';
 const SECTION_LABELS = {
   announcement: 'Announcement bar',
   hero: 'Hero section',
+  'image-text': 'Image and text',
+  'image-gallery': 'Image gallery',
   about: 'About your business',
   image_text: 'Image and text',
   rich_text: 'Text section',
   custom_content: 'Custom content',
   gallery: 'Image gallery',
   featured_products: 'Featured products',
+  'featured-products': 'Featured products',
   product_grid: 'Product catalogue',
+  'product-collection': 'Product collections',
   categories: 'Product categories',
+  'featured-services': 'Featured services',
+  'service-list': 'Service list',
+  'portfolio-grid': 'Portfolio',
+  'featured-menu': 'Featured menu',
+  'menu-categories': 'Menu categories',
+  'booking-cta': 'Booking section',
+  'reservation-cta': 'Reservation section',
+  'contact-details': 'Contact details',
+  'social-gallery': 'Social gallery',
+  'call-to-action': 'Call to action',
   services: 'Services',
   featured_services: 'Featured services',
   service_packages: 'Service packages',
@@ -26,6 +40,8 @@ const SECTION_LABELS = {
 };
 
 export function getGuidedSectionKey(section, counts = {}) {
+  if (section?.id) return section.id;
+
   const type = section?.type || 'section';
   counts[type] = (counts[type] || 0) + 1;
   return `${type}:${counts[type]}`;
@@ -70,7 +86,58 @@ function TextAreaField({
   );
 }
 
-function getFields(type) {
+function getFields(type, settings = {}) {
+  if ('heading' in settings) {
+    switch (type) {
+      case 'hero':
+        return [
+          ['eyebrow', 'Small introductory text', 'e.g. NEW COLLECTION'],
+          ['heading', 'Main heading', 'Your main headline'],
+          ['description', 'Supporting text', 'A short description'],
+        ];
+      case 'image-text':
+      case 'rich-text':
+      case 'custom-content':
+        return [
+          ['heading', 'Section heading', 'Enter a heading'],
+          ['description', 'Description', 'Tell customers about your business'],
+          ...(type === 'rich-text' || type === 'custom-content'
+            ? [['content', 'Main content', 'Write your content here']]
+            : []),
+        ];
+      case 'announcement':
+        return [['text', 'Announcement message', 'Write your announcement']];
+      case 'image-gallery':
+      case 'social-gallery':
+      case 'portfolio-grid':
+      case 'featured-products':
+      case 'product-collection':
+      case 'featured-services':
+      case 'service-list':
+      case 'featured-menu':
+      case 'menu-categories':
+      case 'testimonials':
+      case 'faq':
+      case 'benefits':
+      case 'pricing':
+      case 'contact-details':
+      case 'map':
+      case 'newsletter':
+      case 'booking-cta':
+      case 'reservation-cta':
+      case 'call-to-action':
+        return [
+          ['heading', 'Section heading', 'Enter a heading'],
+          ['description', 'Supporting text', 'Add a short introduction'],
+        ];
+      default:
+        return [
+          ['heading', 'Section heading', 'Enter a heading'],
+          ['description', 'Supporting text', 'Add a short introduction'],
+        ];
+    }
+  }
+
   switch (type) {
     case 'hero':
       return [
@@ -125,7 +192,11 @@ function normalizeImages(images) {
   if (!Array.isArray(images)) return [];
 
   return images
-    .map((item) => (typeof item === 'string' ? item : item?.url || ''))
+    .map((item) =>
+      typeof item === 'string'
+        ? item
+        : item?.src || item?.url || item?.image || ''
+    )
     .filter(Boolean);
 }
 
@@ -180,13 +251,14 @@ export default function GuidedSectionContent({
           ...(values[key] || {}),
         };
 
-        const fields = getFields(section.type);
-        const imageField =
-          section.type === 'hero'
-            ? 'backgroundImage'
-            : ['about', 'image_text'].includes(section.type)
-              ? 'image'
-              : null;
+        const fields = getFields(section.type, settings);
+        const isV5Section = 'heading' in (section.settings || {});
+        let imageField = null;
+        if (section.type === 'hero') {
+          imageField = isV5Section ? 'image' : 'backgroundImage';
+        } else if (['about', 'image_text', 'image-text'].includes(section.type)) {
+          imageField = 'image';
+        }
 
         return (
           <section
@@ -252,7 +324,7 @@ export default function GuidedSectionContent({
                 />
               )}
 
-              {section.type === 'gallery' && (
+              {['gallery', 'image-gallery'].includes(section.type) && (
                 <ImageUploader
                   label="Gallery images"
                   value={normalizeImages(settings.images)}

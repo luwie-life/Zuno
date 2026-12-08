@@ -14,9 +14,9 @@ import {
 
 import {
   getStorefrontTemplates,
-  getTemplateCategories,
+  getStorefrontTemplate,
   applyStorefrontTemplate,
-} from '../../lib/storefrontTemplates.js';
+} from '@shared/storefront/templates/registry.js';
 
 const getSectionLabel = (type) => {
   const labels = {
@@ -75,18 +75,18 @@ const getSectionIcon = (type) => {
 
 function TemplatePreview({ template }) {
   const theme = template.theme || {};
+  const colors = theme.colors || {};
   const sections = template.pages?.[0]?.sections || [];
 
-  const background = theme.backgroundColor || '#F8FAFC';
-  const primary = theme.primaryColor || '#0B3D2E';
-  const secondary = theme.secondaryColor || '#444444';
-  const accent = theme.accentColor || '#C8A77B';
-  const surface = theme.surfaceColor || '#EEEEEE';
-  const text = theme.textColor || '#222222';
+  const background = colors.background || '#F8FAFC';
+  const primary = colors.primary || '#0B3D2E';
+  const secondary = colors.secondary || '#444444';
+  const accent = colors.accent || '#C8A77B';
+  const surface = colors.surface || '#EEEEEE';
+  const text = colors.text || '#222222';
 
   const hero = sections.find((item) => item.type === 'hero');
-  const heroTitle =
-    hero?.settings?.title || template.name;
+  const heroTitle = hero?.settings?.heading || template.name;
 
   const contentSections = sections.filter(
     (item) =>
@@ -155,12 +155,12 @@ function TemplatePreview({ template }) {
               {heroTitle}
             </p>
 
-            {hero.settings?.subtitle && (
+            {hero.settings?.description && (
               <p
                 className="relative z-10 mt-1 max-w-[85%] text-[5px] leading-relaxed opacity-70"
                 style={{ color: secondary }}
               >
-                {hero.settings.subtitle}
+                {hero.settings.description}
               </p>
             )}
 
@@ -242,23 +242,17 @@ export default function StorefrontTemplatePanel({
 }) {
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
-  const [selectedId, setSelectedId] = useState('');
+  const [selectedId, setSelectedId] = useState(currentConfig?.templateId || '');
   const [applying, setApplying] = useState(false);
 
-  // The category helper already returns the available categories.
-  // Remove any existing "All" entry before adding our own.
-  const categories = useMemo(
-    () => [
-      'All',
-      ...getTemplateCategories().filter(
-        (item) => item !== 'All'
-      ),
-    ],
-    []
+  const compatibleTemplates = useMemo(
+    () => getStorefrontTemplates({ businessType }),
+    [businessType]
   );
-
-  // Pass "All" directly so the template getter does not
-  // accidentally filter out every template.
+  const categories = useMemo(
+    () => ['All', ...new Set(compatibleTemplates.map((item) => item.category))],
+    [compatibleTemplates]
+  );
   const templates = useMemo(
     () =>
       getStorefrontTemplates({
@@ -269,12 +263,19 @@ export default function StorefrontTemplatePanel({
     [businessType, category, search]
   );
 
-  const selectedTemplate = templates.find(
-    (item) => item.id === selectedId
-  );
+  const selectedTemplate = getStorefrontTemplate(selectedId);
+  const selectedTemplateIsCompatible =
+    compatibleTemplates.some((item) => item.id === selectedId);
+  const isLegacyConfig =
+    currentConfig && Number(currentConfig.version) !== 5;
 
   const apply = () => {
-    if (!selectedTemplate || applying) return;
+    if (
+      !selectedTemplate ||
+      !selectedTemplateIsCompatible ||
+      isLegacyConfig ||
+      applying
+    ) return;
 
     try {
       setApplying(true);
@@ -401,10 +402,10 @@ export default function StorefrontTemplatePanel({
             const active = selectedId === template.id;
 
             const colors = [
-              template.theme?.primaryColor,
-              template.theme?.secondaryColor,
-              template.theme?.accentColor,
-              template.theme?.backgroundColor,
+                template.theme?.colors?.primary,
+                template.theme?.colors?.secondary,
+                template.theme?.colors?.accent,
+                template.theme?.colors?.background,
             ].filter(Boolean);
 
             return (
@@ -478,10 +479,15 @@ export default function StorefrontTemplatePanel({
 
       {/* Apply */}
       <div className="sticky bottom-0 border-t border-slate-100 bg-white pt-4">
+        {isLegacyConfig && (
+          <p role="status" className="mb-3 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-800">
+            This storefront uses the legacy format. Use guided storefront setup to migrate it safely to V5.
+          </p>
+        )}
         <button
           type="button"
           onClick={apply}
-          disabled={!selectedTemplate || applying}
+          disabled={!selectedTemplateIsCompatible || isLegacyConfig || applying}
           className="w-full rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {applying
