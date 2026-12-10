@@ -163,7 +163,12 @@ function mergeTemplateContent(nextConfig, currentConfig, previousDefaults) {
     const retainedSections = oldPage.sections.filter((section) => {
       if (matchedSections.has(section.id)) return false;
       const oldDefaults = defaultSections.get(section.id);
-      if (!oldDefaults) return true;
+      if (!oldDefaults) {
+        return !(
+          section.type === 'hero' &&
+          page.sections.some((candidate) => candidate.type === 'hero')
+        );
+      }
 
       const hasEquivalentSection = page.sections.some(
         (candidate) => candidate.type === section.type
