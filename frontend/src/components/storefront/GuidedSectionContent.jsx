@@ -47,9 +47,30 @@ export function getGuidedSectionKey(section, counts = {}) {
   return `${type}:${counts[type]}`;
 }
 
-function TextField({ label, value, onChange, placeholder }) {
+function FieldError({ id, message }) {
+  if (!message) return null;
+
   return (
-    <label className="block space-y-1.5">
+    <p id={id} role="alert" className="mt-1.5 text-xs font-medium text-red-700">
+      {message}
+    </p>
+  );
+}
+
+function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  error,
+  validationKey,
+}) {
+  return (
+    <label
+      className="block space-y-1.5"
+      data-validation-key={validationKey}
+      tabIndex={error ? -1 : undefined}
+    >
       <span className="block text-xs font-semibold text-slate-600">
         {label}
       </span>
@@ -57,8 +78,13 @@ function TextField({ label, value, onChange, placeholder }) {
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder || ''}
-        className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/10"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${validationKey}-error` : undefined}
+        className={`w-full rounded-xl border bg-white px-3.5 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/10 ${
+          error ? 'border-red-500' : 'border-slate-200'
+        }`}
       />
+      <FieldError id={`${validationKey}-error`} message={error} />
     </label>
   );
 }
@@ -69,9 +95,15 @@ function TextAreaField({
   onChange,
   placeholder,
   rows = 3,
+  error,
+  validationKey,
 }) {
   return (
-    <label className="block space-y-1.5">
+    <label
+      className="block space-y-1.5"
+      data-validation-key={validationKey}
+      tabIndex={error ? -1 : undefined}
+    >
       <span className="block text-xs font-semibold text-slate-600">
         {label}
       </span>
@@ -80,8 +112,13 @@ function TextAreaField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder || ''}
         rows={rows}
-        className="w-full resize-y rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/10"
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? `${validationKey}-error` : undefined}
+        className={`w-full resize-y rounded-xl border bg-white px-3.5 py-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-300 focus:border-emerald-600 focus:ring-4 focus:ring-emerald-600/10 ${
+          error ? 'border-red-500' : 'border-slate-200'
+        }`}
       />
+      <FieldError id={`${validationKey}-error`} message={error} />
     </label>
   );
 }
@@ -204,6 +241,7 @@ export default function GuidedSectionContent({
   template,
   values = {},
   onChange,
+  fieldErrors = {},
 }) {
   const sections = template?.pages?.[0]?.sections || [];
   const counts = {};
@@ -287,6 +325,17 @@ export default function GuidedSectionContent({
                   'content',
                   'text',
                 ].includes(field);
+                const validationField = ['heading', 'title'].includes(field)
+                  ? 'heading'
+                  : ['content', 'body'].includes(field)
+                    ? 'content'
+                    : null;
+                const validationKey = validationField
+                  ? `content.${key}.${validationField}`
+                  : undefined;
+                const error = validationKey
+                  ? fieldErrors[validationKey]
+                  : undefined;
 
                 return isLongText ? (
                   <TextAreaField
@@ -296,6 +345,8 @@ export default function GuidedSectionContent({
                     placeholder={placeholder}
                     rows={field === 'content' ? 5 : 3}
                     onChange={(value) => updateField(key, field, value)}
+                    error={error}
+                    validationKey={validationKey}
                   />
                 ) : (
                   <TextField
@@ -304,6 +355,8 @@ export default function GuidedSectionContent({
                     value={settings[field]}
                     placeholder={placeholder}
                     onChange={(value) => updateField(key, field, value)}
+                    error={error}
+                    validationKey={validationKey}
                   />
                 );
               })}
@@ -325,13 +378,22 @@ export default function GuidedSectionContent({
               )}
 
               {['gallery', 'image-gallery'].includes(section.type) && (
-                <ImageUploader
-                  label="Gallery images"
-                  value={normalizeImages(settings.images)}
-                  onChange={(images) => updateField(key, 'images', images)}
-                  maxFiles={8}
-                  helperText="Upload up to 8 gallery images. JPG, PNG or WebP, maximum 5 MB each."
-                />
+                <div
+                  data-validation-key={`content.${key}.images`}
+                  tabIndex={fieldErrors[`content.${key}.images`] ? -1 : undefined}
+                >
+                  <ImageUploader
+                    label="Gallery images"
+                    value={normalizeImages(settings.images)}
+                    onChange={(images) => updateField(key, 'images', images)}
+                    maxFiles={8}
+                    helperText="Upload up to 8 gallery images. JPG, PNG or WebP, maximum 5 MB each."
+                  />
+                  <FieldError
+                    id={`content-${key}-images-error`}
+                    message={fieldErrors[`content.${key}.images`]}
+                  />
+                </div>
               )}
             </div>
           </section>

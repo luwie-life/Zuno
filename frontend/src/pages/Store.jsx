@@ -585,64 +585,445 @@ export function StoreProduct() {
 
 export function StoreCheckout() {
   const { biz, cart, slug, color, storeBase } = useOutletContext();
-  const [f, setF] = useState({ name: '', email: '', phone: '', line: '', city: '', state: '', note: '' });
-  const [err, setErr] = useState(null); const [busy, setBusy] = useState(false);
+  const nav = useNavigate();
+
+  const paystackAvailable = biz.paymentOptions?.paystack === true;
+  const codAvailable = biz.paymentOptions?.cashOnDelivery === true;
+
+  const [paymentMethod, setPaymentMethod] = useState(
+    paystackAvailable
+      ? 'paystack'
+      : codAvailable
+        ? 'cash_on_delivery'
+        : ''
+  );
+  const [f, setF] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    line: '',
+    city: '',
+    state: '',
+    note: '',
+  });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+
   const on = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const total = cart.subtotal + (biz.deliveryFee || 0);
-  if (cart.items.length === 0) return <Empty title="Your cart is empty" action={<Link className="btn-primary" to={storeBase || '/'}>Continue shopping</Link>} />;
+
+  if (cart.items.length === 0) {
+    return (
+      <Empty
+        title="Your cart is empty"
+        action={
+          <Link className="btn-primary" to={storeBase || '/'}>
+            Continue shopping
+          </Link>
+        }
+      />
+    );
+  }
+
   const submit = async (e) => {
-    e.preventDefault(); setBusy(true); setErr(null);
+    e.preventDefault();
+
+    if (!paymentMethod) {
+      setErr(new Error('This store has no available payment method.'));
+      return;
+    }
+
+    setBusy(true);
+    setErr(null);
+
     try {
-      const r = await api(`/store/${slug}/checkout`, { method: 'POST', auth: false, body: { items: cart.items.map((i) => ({ productId: i.id, qty: i.qty })), customer: { name: f.name, email: f.email, phone: f.phone, address: { line: f.line, city: f.city, state: f.state } }, note: f.note || undefined } });
-      window.location.href = r.authorizationUrl; // hosted Paystack checkout
-    } catch (x) { setErr(x); setBusy(false); }
+      const r = await api(`/store/${slug}/checkout`, {
+        method: 'POST',
+        auth: false,
+        body: {
+          items: cart.items.map((i) => ({
+            productId: i.id,
+            qty: i.qty,
+          })),
+          customer: {
+            name: f.name,
+            email: f.email,
+            phone: f.phone,
+            address: {
+              line: f.line,
+              city: f.city,
+              state: f.state,
+            },
+          },
+          note: f.note || undefined,
+          paymentMethod,
+        },
+      });
+
+      if (r.paymentMethod === 'cash_on_delivery') {
+        cart.clear();
+        nav(`${storeBase}/order?orderRef=${encodeURIComponent(r.orderRef)}`, {
+          state: { orderEmail: f.email },
+        });
+        return;
+      }
+
+      if (!r.authorizationUrl) {
+        throw new Error('Unable to start online payment. Please try again.');
+      }
+
+      window.location.href = r.authorizationUrl;
+    } catch (x) {
+      setErr(x);
+      setBusy(false);
+    }
   };
+
   return (
     <div className="grid gap-8 md:grid-cols-[1.2fr_1fr]">
-      <form onSubmit={submit} className="space-y-4"><h1 className="text-2xl font-bold">Checkout</h1><ErrorNote error={err} />
-        <Input id="n" label="Full name" required autoComplete="name" value={f.name} onChange={on('name')} />
-        <div className="grid gap-4 sm:grid-cols-2"><Input id="e" label="Email" type="email" required autoComplete="email" value={f.email} onChange={on('email')} hint="Your receipt and order updates go here." /><Input id="p" label="Phone" type="tel" required autoComplete="tel" value={f.phone} onChange={on('phone')} /></div>
-        <Input id="a" label="Delivery address" required autoComplete="street-address" value={f.line} onChange={on('line')} />
-        <div className="grid gap-4 sm:grid-cols-2"><Input id="c" label="City" required value={f.city} onChange={on('city')} /><Input id="s" label="State" required value={f.state} onChange={on('state')} /></div>
-        <Input id="no" label="Delivery note (optional)" value={f.note} onChange={on('note')} />
-        <button className="btn-primary w-full" style={{ background: color }} disabled={busy}>{busy ? <Spinner className="text-white" /> : `Pay ${naira(total)}`}</button>
-        <p className="text-xs text-muted">You will be taken to the merchant's connected Paystack account to pay securely. Your items are held for a short time while you pay.</p>
+      <form onSubmit={submit} className="space-y-4">
+        <h1 className="text-2xl font-bold">Checkout</h1>
+        <ErrorNote error={err} />
+
+        <Input
+          id="n"
+          label="Full name"
+          required
+          autoComplete="name"
+          value={f.name}
+          onChange={on('name')}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            id="e"
+            label="Email"
+            type="email"
+            required
+            autoComplete="email"
+            value={f.email}
+            onChange={on('email')}
+            hint="Your receipt and order updates go here."
+          />
+          <Input
+            id="p"
+            label="Phone"
+            type="tel"
+            required
+            autoComplete="tel"
+            value={f.phone}
+            onChange={on('phone')}
+          />
+        </div>
+
+        <Input
+          id="a"
+          label="Delivery address"
+          required
+          autoComplete="street-address"
+          value={f.line}
+          onChange={on('line')}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Input
+            id="c"
+            label="City"
+            required
+            value={f.city}
+            onChange={on('city')}
+          />
+          <Input
+            id="s"
+            label="State"
+            required
+            value={f.state}
+            onChange={on('state')}
+          />
+        </div>
+
+        <Input
+          id="no"
+          label="Delivery note (optional)"
+          value={f.note}
+          onChange={on('note')}
+        />
+
+        <div className="space-y-3">
+          <h2 className="font-semibold">Payment method</h2>
+
+          {paystackAvailable && (
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                paymentMethod === 'paystack'
+                  ? 'border-forest-500 bg-forest-500/5'
+                  : 'border-line hover:border-ink/30'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="paystack"
+                checked={paymentMethod === 'paystack'}
+                onChange={() => setPaymentMethod('paystack')}
+                className="mt-1"
+              />
+              <span>
+                <span className="block font-medium">Pay online</span>
+                <span className="mt-1 block text-sm text-muted">
+                  Pay securely through the merchant's Paystack account.
+                </span>
+              </span>
+            </label>
+          )}
+
+          {codAvailable && (
+            <label
+              className={`flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition ${
+                paymentMethod === 'cash_on_delivery'
+                  ? 'border-forest-500 bg-forest-500/5'
+                  : 'border-line hover:border-ink/30'
+              }`}
+            >
+              <input
+                type="radio"
+                name="paymentMethod"
+                value="cash_on_delivery"
+                checked={paymentMethod === 'cash_on_delivery'}
+                onChange={() => setPaymentMethod('cash_on_delivery')}
+                className="mt-1"
+              />
+              <span>
+                <span className="block font-medium">Cash on delivery</span>
+                <span className="mt-1 block text-sm text-muted">
+                  Place your order now and pay the merchant when your order arrives.
+                </span>
+              </span>
+            </label>
+          )}
+
+          {!paystackAvailable && !codAvailable && (
+            <p className="rounded-xl border border-danger/30 bg-danger/5 p-3 text-sm text-danger">
+              This store has not enabled any payment methods yet. Please contact the merchant.
+            </p>
+          )}
+        </div>
+
+        <button
+          className="btn-primary w-full"
+          style={{ background: color }}
+          disabled={busy || !paymentMethod}
+        >
+          {busy ? (
+            <Spinner className="text-white" />
+          ) : paymentMethod === 'cash_on_delivery' ? (
+            'Place order'
+          ) : (
+            `Pay ${naira(total)}`
+          )}
+        </button>
+
+        <p className="text-xs text-muted">
+          {paymentMethod === 'cash_on_delivery'
+            ? 'Your order will be sent to the merchant for confirmation. Payment is made when your order is delivered.'
+            : paymentMethod === 'paystack'
+              ? 'You will be redirected to Paystack to complete your payment. Your items are held for a short time while you pay.'
+              : 'Choose an available payment method to continue.'}
+        </p>
       </form>
-      <aside className="card h-fit p-4"><h2 className="font-semibold">Order summary</h2><ul className="mt-3 space-y-2 text-sm">{cart.items.map((i) => <li key={i.id} className="flex justify-between gap-3"><span>{i.qty} × {i.name}</span><span>{naira(i.qty * i.price)}</span></li>)}</ul>
-        <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm"><div className="flex justify-between"><span>Subtotal</span><span>{naira(cart.subtotal)}</span></div><div className="flex justify-between"><span>Delivery</span><span>{naira(biz.deliveryFee)}</span></div><div className="flex justify-between text-base font-bold"><span>Total</span><span>{naira(total)}</span></div></div>
-        <p className="mt-2 text-xs text-muted">Final prices and stock are confirmed by the store when you pay.</p></aside>
+
+      <aside className="card h-fit p-4">
+        <h2 className="font-semibold">Order summary</h2>
+        <ul className="mt-3 space-y-2 text-sm">
+          {cart.items.map((i) => (
+            <li key={i.id} className="flex justify-between gap-3">
+              <span>{i.qty} × {i.name}</span>
+              <span>{naira(i.qty * i.price)}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
+          <div className="flex justify-between">
+            <span>Subtotal</span>
+            <span>{naira(cart.subtotal)}</span>
+          </div>
+          <div className="flex justify-between">
+            <span>Delivery</span>
+            <span>{naira(biz.deliveryFee)}</span>
+          </div>
+          <div className="flex justify-between text-base font-bold">
+            <span>Total</span>
+            <span>{naira(total)}</span>
+          </div>
+        </div>
+        <p className="mt-2 text-xs text-muted">
+          Final prices and stock availability are confirmed by the store when your order is placed.
+        </p>
+      </aside>
     </div>
   );
 }
 
 export function StoreOrder() {
-  const { slug, cart, storeBase } = useOutletContext(); const [sp] = useSearchParams();
+  const { slug, cart, storeBase } = useOutletContext();
+  const [sp] = useSearchParams();
+  const location = useLocation();
+
   const reference = sp.get('reference') || sp.get('trxref');
-  const [state, setState] = useState(reference ? { loading: true } : {});
-  const [lookup, setLookup] = useState({ ref: '', email: '' }); const [err, setErr] = useState(null);
+  const orderRef = sp.get('orderRef');
+  const orderEmail = location.state?.orderEmail || '';
+
+  const [state, setState] = useState(
+    reference || (orderRef && orderEmail)
+      ? { loading: true }
+      : {}
+  );
+  const [lookup, setLookup] = useState({
+    ref: orderRef || '',
+    email: '',
+  });
+  const [err, setErr] = useState(null);
+
   useEffect(() => {
-    if (!reference) return;
-    api(`/store/${slug}/orders/verify${qs({ reference })}`, { auth: false }).then((r) => { setState({ ...r }); if (r.order?.paymentStatus === 'paid') cart.clear(); }).catch((e) => setState({ error: e }));
-  }, [reference]); // eslint-disable-line
-  const find = async (e) => { e.preventDefault(); setErr(null); try { const r = await api(`/store/${slug}/orders/lookup`, { method: 'POST', auth: false, body: lookup }); setState({ order: r.order, lookedUp: true }); } catch (x) { setErr(x); } };
+    if (reference) {
+      api(`/store/${slug}/orders/verify${qs({ reference })}`, {
+        auth: false,
+      })
+        .then((r) => {
+          setState({ ...r });
+          if (r.order?.paymentStatus === 'paid') cart.clear();
+        })
+        .catch((e) => setState({ error: e }));
+      return;
+    }
+
+    if (orderRef && orderEmail) {
+      api(`/store/${slug}/orders/lookup`, {
+        method: 'POST',
+        auth: false,
+        body: { ref: orderRef, email: orderEmail },
+      })
+        .then((r) => {
+          setState({ order: r.order, lookedUp: true });
+          cart.clear();
+        })
+        .catch((e) => setState({ error: e }));
+    }
+  }, [reference, orderRef, orderEmail]); // eslint-disable-line
+
+  const find = async (e) => {
+    e.preventDefault();
+    setErr(null);
+    try {
+      const r = await api(`/store/${slug}/orders/lookup`, {
+        method: 'POST',
+        auth: false,
+        body: lookup,
+      });
+      setState({ order: r.order, lookedUp: true });
+    } catch (x) {
+      setErr(x);
+    }
+  };
+
   const o = state.order;
+  const isCod = o?.paymentMethod === 'cash_on_delivery';
+
   return (
     <div className="mx-auto max-w-lg">
-      {state.loading && <Loading text="Confirming your payment with Paystack" />}
+      {state.loading && (
+        <Loading
+          text={reference ? 'Confirming your payment with Paystack' : 'Retrieving your order'}
+        />
+      )}
+
       {state.error && <ErrorNote error={state.error} />}
+
       {o && (
         <div className="card p-6 text-center">
-          {o.paymentStatus === 'paid' ? <CheckCircle2 className="mx-auto h-10 w-10 text-forest-500" /> : o.paymentStatus === 'pending' ? <Clock className="mx-auto h-10 w-10 text-mango" /> : <XCircle className="mx-auto h-10 w-10 text-danger" />}
-          <h1 className="mt-3 text-2xl font-bold">{o.paymentStatus === 'paid' ? 'Order confirmed' : o.paymentStatus === 'pending' ? 'Waiting for payment' : 'Payment not completed'}</h1>
-          <p className="mt-1 text-sm text-muted">Order reference</p><p className="font-display text-2xl font-bold">{o.ref}</p>
-          <div className="mt-3 flex justify-center gap-2"><Badge>{o.paymentStatus}</Badge><Badge>{o.fulfilmentStatus}</Badge></div>
+          {o.paymentStatus === 'paid' ? (
+            <CheckCircle2 className="mx-auto h-10 w-10 text-forest-500" />
+          ) : o.paymentStatus === 'pending' ? (
+            <Clock className="mx-auto h-10 w-10 text-mango" />
+          ) : (
+            <XCircle className="mx-auto h-10 w-10 text-danger" />
+          )}
+
+          <h1 className="mt-3 text-2xl font-bold">
+            {o.paymentStatus === 'paid'
+              ? 'Order confirmed'
+              : o.paymentStatus === 'pending'
+                ? isCod ? 'Order received' : 'Waiting for payment'
+                : 'Payment not completed'}
+          </h1>
+
+          <p className="mt-1 text-sm text-muted">Order reference</p>
+          <p className="font-display text-2xl font-bold">{o.ref}</p>
+
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
+            <Badge>{isCod ? 'Cash on delivery' : o.paymentStatus}</Badge>
+            <Badge>{o.fulfilmentStatus}</Badge>
+          </div>
+
           <p className="mt-3 text-sm">Total {naira(o.total)}</p>
-          {o.items && <ul className="mt-3 text-left text-sm text-muted">{o.items.map((i, k) => <li key={k}>{i.qty} × {i.name}</li>)}</ul>}
-          {state.result === 'rejected' && <p className="mt-3 text-sm text-danger">We could not confirm this payment. If you were charged, contact the store with your reference.</p>}
-          {o.paymentStatus === 'paid' && <p className="mt-3 text-xs text-muted">Keep this reference. You can track the order from the store page.</p>}
-        </div>)}
-      {!reference && !o && <><h1 className="text-2xl font-bold">Track an order</h1><form onSubmit={find} className="card mt-4 space-y-4 p-5"><ErrorNote error={err} /><Input id="r" label="Order reference" required value={lookup.ref} onChange={(e) => setLookup({ ...lookup, ref: e.target.value })} /><Input id="e" label="Email used at checkout" type="email" required value={lookup.email} onChange={(e) => setLookup({ ...lookup, email: e.target.value })} /><button className="btn-primary w-full">Find order</button></form></>}
-      <div className="mt-6 text-center"><Link className="underline" to={storeBase || '/'}>Back to store</Link></div>
+
+          {o.items && (
+            <ul className="mt-3 text-left text-sm text-muted">
+              {o.items.map((i, k) => (
+                <li key={k}>{i.qty} × {i.name}</li>
+              ))}
+            </ul>
+          )}
+
+          {isCod && o.paymentStatus === 'pending' && (
+            <p className="mt-4 rounded-xl bg-paper p-3 text-sm text-muted">
+              Your order has been received. The merchant will review and confirm it. You will pay when your order is delivered.
+            </p>
+          )}
+
+          {state.result === 'rejected' && (
+            <p className="mt-3 text-sm text-danger">
+              We could not confirm this payment. If you were charged, contact the store with your reference.
+            </p>
+          )}
+
+          {o.paymentStatus === 'paid' && (
+            <p className="mt-3 text-xs text-muted">
+              Keep this reference. You can track the order from the store page.
+            </p>
+          )}
+        </div>
+      )}
+
+      {!state.loading && !o && (
+        <>
+          <h1 className="text-2xl font-bold">Track an order</h1>
+          <form onSubmit={find} className="card mt-4 space-y-4 p-5">
+            <ErrorNote error={err} />
+            <Input
+              id="r"
+              label="Order reference"
+              required
+              value={lookup.ref}
+              onChange={(e) => setLookup({ ...lookup, ref: e.target.value })}
+            />
+            <Input
+              id="e"
+              label="Email used at checkout"
+              type="email"
+              required
+              value={lookup.email}
+              onChange={(e) => setLookup({ ...lookup, email: e.target.value })}
+            />
+            <button className="btn-primary w-full">Find order</button>
+          </form>
+        </>
+      )}
+
+      <div className="mt-6 text-center">
+        <Link className="underline" to={storeBase || '/'}>Back to store</Link>
+      </div>
     </div>
   );
 }
+

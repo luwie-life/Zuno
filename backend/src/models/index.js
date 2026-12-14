@@ -246,6 +246,15 @@ export const Token = model('Token', new Schema({
   meta: Schema.Types.Mixed,
 }, opts));
 
+
+const storefrontPaymentOptionsSchema = new Schema({
+  cashOnDelivery: {
+    type: Boolean,
+    default: true,
+  },
+}, { _id: false });
+
+
 export const Business = model('Business', new Schema({
   name: { type: String, required: true, trim: true, maxlength: 120 },
   slug: {
@@ -306,7 +315,10 @@ export const Business = model('Business', new Schema({
   },
 
   storefront: { type: storefrontSchema, default: () => ({}) },
-
+  storefrontPaymentOptions: {
+  type: storefrontPaymentOptionsSchema,
+  default: () => ({}),
+},
   deliveryFee: { type: Number, min: 0, default: 0 }, // kobo
 
   timezone: {
@@ -855,6 +867,19 @@ export const Order = model('Order', (() => {
     subtotal: Number,
     deliveryFee: Number,
     total: Number,
+
+    paymentMethod: {
+  type: String,
+  enum: ['paystack', 'cash_on_delivery'],
+  default: 'paystack',
+},
+
+paymentCollectedAt: Date,
+paymentCollectedBy: oid('User'),
+paymentCollectionMethod: {
+  type: String,
+  enum: ['cash'],
+},
 
     paymentStatus: {
       type: String,

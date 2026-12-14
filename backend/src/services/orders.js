@@ -68,6 +68,181 @@ export async function createOnlineOrder(business, { items: requested, customer, 
   }
 }
 
+export async function createCashOnDeliveryOrder(
+  business,
+  { items: requested, customer, note }
+) {
+  if (!business.storefrontPaymentOptions?.cashOnDelivery) {
+    throw bad('Cash on delivery is not available for this store.');
+  }
+
+  const items = await buildItems(business._id, requested, {
+    requirePublished: true,
+  });
+
+  const totals = computeTotals(items, {
+    deliveryFee: business.deliveryFee || 0,
+  });
+
+  const ref = newReference('ZN', 8);
+
+  const order = await withTxn(async (session) => {
+    const cust = await upsertCustomer(
+      business._id,
+      customer,
+      session
+    );
+
+    const [created] = await Order.create([{
+      business: business._id,
+      ref,
+      customer: cust._id,
+      customerInfo: {
+        ...customer,
+        email: customer.email.toLowerCase(),
+        note,
+      },
+      items,
+      subtotal: totals.subtotal,
+      deliveryFee: totals.deliveryFee,
+      total: totals.total,
+      paymentMethod: 'cash_on_delivery',
+      paymentStatus: 'pending',
+      fulfilmentStatus: 'new',
+      stockState: 'reserved',
+      reservationExpiresAt: null,
+      history: [{
+        action: 'order_placed',
+        note: 'Cash on delivery. Awaiting merchant acceptance.',
+      }],
+    }], { session });
+
+    await inv.reserve({
+      business: business._id,
+      items,
+      ref: { kind: 'Order', id: created._id },
+      session,
+    });
+
+    return created;
+  });
+
+  return { order };
+}
+
+/**
+ * Merchant accepts a COD order.
+ * Stock is committed when the merchant starts processing it,
+ * not when the customer places the order.
+ */
+export async function acceptCashOnDeliveryOrder(order, actor) {
+  if (
+    order.paymentMethod !== 'cash_on_delivery' ||
+    order.paymentStatus !== 'pending'
+  ) {
+    throw conflict('This is not an awaiting cash-on-delivery order.');
+  }
+
+  return withTxn(async (session) => {
+    const accepted = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'pending',
+        fulfilmentStatus: 'new',
+        stockState: 'reserved',
+      },
+      {
+        fulfilmentStatus: 'processing',
+        stockState: 'deducted',
+        $push: {
+          history: {
+            actor,
+            action: 'cod_order_accepted',
+            note: 'Merchant accepted the cash-on-delivery order.',
+          },
+        },
+      },
+      { new: true, session }
+    );
+
+    if (!accepted) {
+      throw conflict('Order changed. Refresh and try again.');
+    }
+
+    await inv.commit({
+      business: accepted.business,
+      items: accepted.items,
+      type: 'sale_online',
+      ref: { kind: 'Order', id: accepted._id },
+      session,
+    });
+
+    return accepted;
+  });
+}
+
+/**
+ * Record cash only after the merchant confirms it was received.
+ */
+export async function collectCashOnDeliveryPayment(order, actor) {
+  if (
+    order.paymentMethod !== 'cash_on_delivery' ||
+    order.paymentStatus !== 'pending' ||
+    order.fulfilmentStatus !== 'delivered' ||
+    order.stockState !== 'deducted'
+  ) {
+    throw conflict(
+      'Cash can only be recorded for a delivered cash-on-delivery order.'
+    );
+  }
+
+  return withTxn(async (session) => {
+    const collectedAt = new Date();
+
+    const updated = await Order.findOneAndUpdate(
+      {
+        _id: order._id,
+        paymentMethod: 'cash_on_delivery',
+        paymentStatus: 'pending',
+        fulfilmentStatus: 'delivered',
+        stockState: 'deducted',
+      },
+      {
+        paymentStatus: 'paid',
+        paymentCollectedAt: collectedAt,
+        paymentCollectedBy: actor,
+        paymentCollectionMethod: 'cash',
+        $push: {
+          history: {
+            actor,
+            action: 'cod_cash_collected',
+            note: 'Merchant confirmed receipt of cash.',
+          },
+        },
+      },
+      { new: true, session }
+    );
+
+    if (!updated) {
+      throw conflict('Payment status changed. Refresh and try again.');
+    }
+
+    await Customer.updateOne(
+      { _id: updated.customer },
+      {
+        $inc: {
+          orderCount: 1,
+          totalSpent: updated.total,
+        },
+      },
+      { session }
+    );
+
+    return updated;
+  });
+}
+
 export async function finalizeOrderPayment(orderId, payment) {
   const order = await Order.findById(orderId);
   if (!order) return;
@@ -122,19 +297,182 @@ export async function failOrderPayment(orderId) {
 }
 
 /** restock must be an explicit decision by the actor; paid cancellations never restock automatically. */
-export async function cancelOrder(order, { actor, restock = false, reason }) {
-  if (['delivered', 'cancelled'].includes(order.fulfilmentStatus)) throw conflict('This order can no longer be cancelled.');
+export async function cancelOrder(
+  order,
+  { actor, restock = false, reason }
+) {
+  if (['delivered', 'cancelled'].includes(order.fulfilmentStatus)) {
+    throw conflict('This order can no longer be cancelled.');
+  }
+
   await withTxn(async (session) => {
+    // COD orders are unpaid until the merchant confirms cash collection.
+    if (order.paymentMethod === 'cash_on_delivery') {
+      if (order.paymentStatus !== 'pending') {
+        throw conflict('This cash-on-delivery order cannot be cancelled.');
+      }
+
+      if (order.stockState === 'reserved') {
+        const updated = await Order.findOneAndUpdate(
+          {
+            _id: order._id,
+            paymentMethod: 'cash_on_delivery',
+            paymentStatus: 'pending',
+            stockState: 'reserved',
+          },
+          {
+            stockState: 'released',
+            paymentStatus: 'failed',
+            fulfilmentStatus: 'cancelled',
+            $push: {
+              history: {
+                actor,
+                action: 'cod_order_cancelled',
+                note: reason,
+              },
+            },
+          },
+          { new: true, session }
+        );
+
+        if (!updated) {
+          throw conflict('Order changed; refresh and try again.');
+        }
+
+        await inv.release({
+          business: order.business,
+          items: updated.items,
+          reason: 'order_cancelled',
+          actor,
+          ref: { kind: 'Order', id: order._id },
+          session,
+        });
+
+        return;
+      }
+
+      if (order.stockState === 'deducted') {
+        const updated = await Order.findOneAndUpdate(
+          {
+            _id: order._id,
+            paymentMethod: 'cash_on_delivery',
+            paymentStatus: 'pending',
+            stockState: 'deducted',
+          },
+          {
+            stockState: 'restocked',
+            paymentStatus: 'failed',
+            fulfilmentStatus: 'cancelled',
+            $push: {
+              history: {
+                actor,
+                action: 'cod_order_cancelled_restocked',
+                note: reason,
+              },
+            },
+          },
+          { new: true, session }
+        );
+
+        if (!updated) {
+          throw conflict('Order changed; refresh and try again.');
+        }
+
+        await inv.restock({
+          business: order.business,
+          items: updated.items,
+          type: 'cancel_restock',
+          actor,
+          reason,
+          ref: { kind: 'Order', id: order._id },
+          session,
+        });
+
+        return;
+      }
+
+      throw conflict('This cash-on-delivery order cannot be cancelled.');
+    }
+
+    // Existing Paystack order cancellation behaviour remains unchanged.
     if (order.paymentStatus === 'pending') {
-      const o = await Order.findOneAndUpdate({ _id: order._id, stockState: 'reserved', paymentStatus: 'pending' }, { stockState: 'released', paymentStatus: 'failed', fulfilmentStatus: 'cancelled', $push: { history: { actor, action: 'cancelled', note: reason } } }, { session, new: true });
-      if (!o) throw conflict('Order changed; refresh and try again.');
-      await inv.release({ business: order.business, items: o.items, reason: 'order_cancelled', actor, ref: { kind: 'Order', id: order._id }, session });
+      const updated = await Order.findOneAndUpdate(
+        {
+          _id: order._id,
+          stockState: 'reserved',
+          paymentStatus: 'pending',
+        },
+        {
+          stockState: 'released',
+          paymentStatus: 'failed',
+          fulfilmentStatus: 'cancelled',
+          $push: {
+            history: {
+              actor,
+              action: 'cancelled',
+              note: reason,
+            },
+          },
+        },
+        { session, new: true }
+      );
+
+      if (!updated) {
+        throw conflict('Order changed; refresh and try again.');
+      }
+
+      await inv.release({
+        business: order.business,
+        items: updated.items,
+        reason: 'order_cancelled',
+        actor,
+        ref: { kind: 'Order', id: order._id },
+        session,
+      });
     } else if (order.paymentStatus === 'paid') {
       const nextStock = restock ? 'restocked' : 'deducted';
-      const o = await Order.findOneAndUpdate({ _id: order._id, stockState: 'deducted', paymentStatus: 'paid' }, { stockState: nextStock, paymentStatus: 'refund_pending', fulfilmentStatus: 'cancelled', $push: { history: { actor, action: restock ? 'cancelled_restocked' : 'cancelled_no_restock', note: reason } } }, { session, new: true });
-      if (!o) throw conflict('Order changed; refresh and try again.');
-      if (restock) await inv.restock({ business: order.business, items: o.items, type: 'cancel_restock', actor, reason, ref: { kind: 'Order', id: order._id }, session });
-    } else throw conflict('Order cannot be cancelled in its current payment state.');
+
+      const updated = await Order.findOneAndUpdate(
+        {
+          _id: order._id,
+          stockState: 'deducted',
+          paymentStatus: 'paid',
+        },
+        {
+          stockState: nextStock,
+          paymentStatus: 'refund_pending',
+          fulfilmentStatus: 'cancelled',
+          $push: {
+            history: {
+              actor,
+              action: restock
+                ? 'cancelled_restocked'
+                : 'cancelled_no_restock',
+              note: reason,
+            },
+          },
+        },
+        { session, new: true }
+      );
+
+      if (!updated) {
+        throw conflict('Order changed; refresh and try again.');
+      }
+
+      if (restock) {
+        await inv.restock({
+          business: order.business,
+          items: updated.items,
+          type: 'cancel_restock',
+          actor,
+          reason,
+          ref: { kind: 'Order', id: order._id },
+          session,
+        });
+      }
+    } else {
+      throw conflict('Order cannot be cancelled in its current payment state.');
+    }
   });
 }
 

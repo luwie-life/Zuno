@@ -246,8 +246,11 @@ export default function StorefrontTemplatePanel({
   const [applying, setApplying] = useState(false);
 
   const compatibleTemplates = useMemo(
-    () => getStorefrontTemplates({ businessType }),
-    [businessType]
+    () => getStorefrontTemplates({
+      businessType,
+      includeTemplateId: currentConfig?.templateId,
+    }),
+    [businessType, currentConfig?.templateId]
   );
   const categories = useMemo(
     () => ['All', ...new Set(compatibleTemplates.map((item) => item.category))],
@@ -259,8 +262,9 @@ export default function StorefrontTemplatePanel({
         businessType,
         category,
         search,
+        includeTemplateId: currentConfig?.templateId,
       }),
-    [businessType, category, search]
+    [businessType, category, search, currentConfig?.templateId]
   );
 
   const selectedTemplate = getStorefrontTemplate(selectedId);

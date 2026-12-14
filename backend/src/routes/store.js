@@ -2,11 +2,12 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
-  Business,
-  Product,
-  Category,
-  Order,
-  Payment,
+Business,
+Product,
+Category,
+Order,
+Payment,
+MerchantGateway,
   Service,
   Booking,
   MenuCategory,
@@ -24,7 +25,10 @@ import {
   pageParams,
 } from '../lib/validate.js';
 import { getAccess } from '../services/subscriptions.js';
-import { createOnlineOrder } from '../services/orders.js';
+import {
+  createOnlineOrder,
+  createCashOnDeliveryOrder,
+} from '../services/orders.js';
 import { verifyAndApply } from '../services/payments.js';
 import { businessModulesFor } from '../lib/businessModules.js';
 import { featureAllowed } from '../lib/subscriptionRules.js';
@@ -97,7 +101,8 @@ const publicBiz = (
   accepting,
   acceptingServices,
   acceptingMenu,
-  acceptingReservations
+  acceptingReservations,
+  paymentOptions
 ) => ({
   name: b.name,
   slug: b.slug,
@@ -130,6 +135,7 @@ const publicBiz = (
   },
 
   deliveryFee: b.deliveryFee,
+  paymentOptions,
   timezone: b.timezone || 'Africa/Lagos',
   acceptingOrders: accepting,
   acceptingServices,
@@ -217,14 +223,27 @@ r.get('/:slug', asyncH(async (req, res) => {
     acceptingReservations,
   } = await liveStore(req.params.slug);
 
+  const paystackGateway = await MerchantGateway.exists({
+  business: b._id,
+  provider: 'paystack',
+  enabled: true,
+});
+
+const paymentOptions = {
+  paystack: Boolean(paystackGateway),
+  cashOnDelivery: Boolean(
+    b.storefrontPaymentOptions?.cashOnDelivery
+  ),
+};
   res.json({
-    business: publicBiz(
-      b,
-      accepting,
-      acceptingServices,
-      acceptingMenu,
-      acceptingReservations
-    ),
+business: publicBiz(
+  b,
+  accepting,
+  acceptingServices,
+  acceptingMenu,
+  acceptingReservations,
+  paymentOptions
+),
 
     categories: accepting
       ? await Category.find({ business: b._id })
@@ -599,7 +618,26 @@ r.post('/:slug/checkout', checkoutLimiter, asyncH(async (req, res) => {
     }),
 
     note: z.string().max(500).optional(),
+
+    // Default preserves compatibility with existing checkout clients.
+    paymentMethod: z.enum([
+      'paystack',
+      'cash_on_delivery',
+    ]).default('paystack'),
   }), req.body);
+
+  if (body.paymentMethod === 'cash_on_delivery') {
+    const { order } = await createCashOnDeliveryOrder(b, body);
+
+    return res.status(201).json({
+      orderRef: order.ref,
+      reference: null,
+      authorizationUrl: null,
+      total: order.total,
+      paymentMethod: 'cash_on_delivery',
+      paymentStatus: 'pending',
+    });
+  }
 
   const { order, authorizationUrl, reference } =
     await createOnlineOrder(b, body);
@@ -609,6 +647,8 @@ r.post('/:slug/checkout', checkoutLimiter, asyncH(async (req, res) => {
     reference,
     authorizationUrl,
     total: order.total,
+    paymentMethod: 'paystack',
+    paymentStatus: order.paymentStatus,
   });
 }));
 
