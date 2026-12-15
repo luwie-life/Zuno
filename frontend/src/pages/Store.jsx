@@ -201,7 +201,7 @@ const hasCustomNavigation = isV5Storefront || Boolean(
                 Services
               </Link>
             )}
-
+{b.businessType !== 'restaurant' && (
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -219,16 +219,27 @@ const hasCustomNavigation = isV5Storefront || Boolean(
                 </span>
               )}
             </button>
+            )}
           </div>
         </div>
       </header>
 )}
 
-      {!b.acceptingOrders && (
-        <div className="bg-mango-100 px-4 py-2 text-center text-sm">
-          This store is not taking new orders right now.
-        </div>
-      )}
+      {(
+  (b.businessType === 'product' && !b.acceptingOrders) ||
+  (b.businessType === 'restaurant' && !b.acceptingMenu) ||
+  (
+    b.businessType === 'hybrid' &&
+    !b.acceptingOrders &&
+    !b.acceptingMenu
+  )
+) && (
+  <div className="bg-mango-100 px-4 py-2 text-center text-sm">
+    {b.businessType === 'restaurant'
+      ? 'Our menu is currently unavailable.'
+      : 'This store is not taking new orders right now.'}
+  </div>
+)}
 
       <main
 className={
@@ -277,6 +288,7 @@ className={
       </footer>
       )}
 
+      {(b.businessType === 'product' || b.businessType === 'hybrid') && (
       <Modal open={open} onClose={() => setOpen(false)} title="Your cart">
         {cart.items.length === 0 ? (
           <Empty title="Your cart is empty" icon={ShoppingBag} />
@@ -340,6 +352,7 @@ className={
           </div>
         )}
       </Modal>
+      )}
     </div>
   );
 }

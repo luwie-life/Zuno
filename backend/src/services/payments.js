@@ -14,6 +14,10 @@ import {
   resolvePaymentProvider,
 } from './paymentProviders.js';
 import { HttpError } from '../lib/errors.js';
+import {
+  finalizeRestaurantOrderPayment,
+  failRestaurantOrderPayment,
+} from './restaurantOrders.js';
 
 export async function initPaymentFor({
   business,
@@ -51,7 +55,11 @@ export async function startPayment({
   meta,
   callbackUrl,
 }) {
-  const merchantSale = ['storefront_order', 'pos_sale'].includes(purpose);
+  const merchantSale = [
+  'storefront_order',
+  'restaurant_order',
+  'pos_sale',
+].includes(purpose);
 
   let providerContext;
 
@@ -146,6 +154,10 @@ async function dispatch(payment) {
 
     default:
       break;
+
+      case 'restaurant_order':
+  await finalizeRestaurantOrderPayment(payment.target.id, payment);
+  break;
   }
 }
 
@@ -208,6 +220,7 @@ async function applyClaimed(payment) {
 }
 
 
+
 async function validateMerchantPaymentTarget(payment) {
   if (payment.purpose === 'storefront_order') {
     const order = await Order.findOne({
@@ -233,6 +246,32 @@ async function validateMerchantPaymentTarget(payment) {
         'PAYMENT_ORDER_MISMATCH',
       );
     }
+
+  } else if (payment.purpose === 'restaurant_order') {
+    const { RestaurantOrder } = await import('../models/index.js');
+
+    const order = await RestaurantOrder.findOne({
+      _id: payment.target?.id,
+      business: payment.business,
+    });
+
+    if (
+      !order ||
+      order.total !== payment.amount ||
+      order.paymentMethod !== 'paystack' ||
+      order.paymentReference !== payment.reference ||
+      (
+        payment.status === 'initialized' &&
+        order.paymentStatus !== 'pending'
+      )
+    ) {
+      throw new HttpError(
+        409,
+        'The restaurant order does not match this payment. No fulfillment was performed.',
+        'PAYMENT_ORDER_MISMATCH',
+      );
+    }
+
   } else if (payment.purpose === 'pos_sale') {
     const sale = await Sale.findOne({
       _id: payment.target?.id,
@@ -260,6 +299,7 @@ async function validateMerchantPaymentTarget(payment) {
     }
   }
 }
+
 
 /**
  * Server-side verification.
@@ -484,6 +524,10 @@ async function handleFailure(payment) {
   if (payment.purpose === 'pos_sale') {
     await failSalePayment(payment.target.id);
   }
+  
+  if (payment.purpose === 'restaurant_order') {
+  await failRestaurantOrderPayment(payment.target.id);
+}
 }
 
 /**

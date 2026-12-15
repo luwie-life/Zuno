@@ -832,6 +832,95 @@ export const RestaurantReservation = model('RestaurantReservation', (() => {
   return s;
 })());
 
+
+const restaurantOrderItemSchema = new Schema({
+  menuItem: oid('MenuItem', { required: true }),
+  name: { type: String, required: true },
+  unitPrice: { type: Number, required: true, min: 0 },
+  qty: { type: Number, required: true, min: 1 },
+  lineTotal: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
+export const RestaurantOrder = model('RestaurantOrder', (() => {
+  const s = new Schema({
+    business: oid('Business', { required: true, index: true }),
+
+    reference: {
+      type: String,
+      required: true,
+      unique: true,
+    },
+
+    customerInfo: {
+      name: { type: String, required: true, trim: true },
+      email: { type: String, trim: true, lowercase: true, default: '' },
+      phone: { type: String, required: true, trim: true },
+      address: {
+        line: String,
+        city: String,
+        state: String,
+      },
+      note: { type: String, trim: true, default: '' },
+    },
+
+    items: {
+      type: [restaurantOrderItemSchema],
+      validate: (items) => items.length > 0,
+    },
+
+    fulfilmentMethod: {
+      type: String,
+      enum: ['delivery', 'pickup'],
+      required: true,
+    },
+
+    fulfilmentStatus: {
+      type: String,
+      enum: [
+        'new',
+        'preparing',
+        'ready',
+        'out_for_delivery',
+        'completed',
+        'cancelled',
+      ],
+      default: 'new',
+      index: true,
+    },
+
+    subtotal: { type: Number, required: true, min: 0 },
+    deliveryFee: { type: Number, default: 0, min: 0 },
+    total: { type: Number, required: true, min: 0 },
+
+    paymentMethod: {
+      type: String,
+      enum: ['paystack', 'cash_on_delivery'],
+      required: true,
+    },
+
+    paymentStatus: {
+      type: String,
+      enum: ['pending', 'paid', 'failed', 'refunded'],
+      default: 'pending',
+    },
+
+    paymentReference: { type: String, unique: true, sparse: true },
+
+    history: [{
+      at: { type: Date, default: Date.now },
+      actor: oid('User'),
+      action: String,
+      note: String,
+    }],
+  }, opts);
+
+  s.index({ business: 1, createdAt: -1 });
+  s.index({ business: 1, fulfilmentStatus: 1, createdAt: -1 });
+
+  return s;
+})());
+
+
 const itemSchema = new Schema({
   product: oid('Product'),
   name: String,
@@ -1090,7 +1179,14 @@ export const Payment = model('Payment', (() => {
 
     purpose: {
       type: String,
-      enum: ['setup_fee', 'subscription', 'storefront_order', 'pos_sale', 'app_setup'],
+      enum: [
+  'setup_fee',
+  'subscription',
+  'storefront_order',
+  'restaurant_order',
+  'pos_sale',
+  'app_setup',
+],
       required: true,
     },
 

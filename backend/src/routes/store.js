@@ -2,17 +2,18 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import {
-Business,
-Product,
-Category,
-Order,
-Payment,
-MerchantGateway,
+  Business,
+  Product,
+  Category,
+  Order,
+  Payment,
+  MerchantGateway,
   Service,
   Booking,
   MenuCategory,
   MenuItem,
   RestaurantReservation,
+  RestaurantOrder,
 } from '../models/index.js';
 import PortfolioProject from '../models/PortfolioProject.js';
 import { asyncH, notFound, bad } from '../lib/errors.js';
@@ -37,6 +38,7 @@ import {
   listAvailableTimes,
 } from '../services/bookingOperations.js';
 import { newReference } from '../lib/tokens.js';
+import { createRestaurantOrder } from '../services/restaurantOrders.js';
 
 const r = Router();
 
@@ -298,6 +300,82 @@ r.get('/:slug/menu', asyncH(async (req, res) => {
     })),
   });
 }));
+
+
+// Public restaurant food-order checkout.
+r.post('/:slug/restaurant-orders', checkoutLimiter, asyncH(async (req, res) => {
+  const { b, acceptingMenu } = await liveStore(req.params.slug);
+
+  if (!acceptingMenu || b.businessType !== 'restaurant') {
+    throw bad('Restaurant ordering is not available for this business.');
+  }
+
+  const body = parse(z.object({
+    items: z.array(z.object({
+      menuItemId: objectId,
+      qty: z.number().int().min(1).max(99),
+    })).min(1).max(50),
+
+    fulfilmentMethod: z.enum(['delivery', 'pickup']),
+
+    paymentMethod: z.enum([
+      'paystack',
+      'cash_on_delivery',
+    ]),
+
+    customer: z.object({
+      name: z.string().trim().min(2).max(120),
+      email: z.string().trim().email().max(200),
+      phone,
+
+      address: z.object({
+        line: z.string().trim().min(3).max(200),
+        city: z.string().trim().min(2).max(80),
+        state: z.string().trim().min(2).max(80),
+      }).optional(),
+    }),
+
+    note: z.string().trim().max(500).optional(),
+  }), req.body);
+
+  if (
+    body.fulfilmentMethod === 'delivery' &&
+    !body.customer.address
+  ) {
+    throw bad('Please provide your delivery address.');
+  }
+
+  if (body.paymentMethod === 'paystack') {
+    const connected = await MerchantGateway.exists({
+      business: b._id,
+      provider: 'paystack',
+      enabled: true,
+    });
+
+    if (!connected) {
+      throw bad('This restaurant has not connected Paystack. Choose cash on delivery if available.');
+    }
+  }
+
+  const {
+    order,
+    authorizationUrl,
+    paymentReference,
+  } = await createRestaurantOrder(b, body);
+
+  res.status(201).json({
+    orderRef: order.reference,
+    reference: paymentReference,
+    authorizationUrl,
+    total: order.total,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    fulfilmentMethod: order.fulfilmentMethod,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+  });
+}));
+
 
 // Public service listing.
 r.get('/:slug/services', asyncH(async (req, res) => {
@@ -693,6 +771,61 @@ r.get('/:slug/orders/verify', asyncH(async (req, res) => {
     },
   });
 }));
+
+
+// Verify a restaurant food-order payment.
+r.get('/:slug/restaurant-orders/verify', asyncH(async (req, res) => {
+  const { b, acceptingMenu } = await liveStore(req.params.slug);
+
+  if (!acceptingMenu || b.businessType !== 'restaurant') {
+    throw notFound('Restaurant order not found');
+  }
+
+  const reference = String(req.query.reference || '');
+
+  const payment = await Payment.findOne({
+    reference,
+    purpose: 'restaurant_order',
+    business: b._id,
+  });
+
+  if (!payment) {
+    throw notFound('Restaurant order not found');
+  }
+
+  const out = await verifyAndApply(reference, {
+    expectedContext: 'merchant',
+    gatewayId: payment.gateway,
+  });
+
+  const order = await RestaurantOrder.findOne({
+    _id: payment.target.id,
+    business: b._id,
+  });
+
+  if (!order) {
+    throw notFound('Restaurant order not found');
+  }
+
+  res.json({
+    result: out.result,
+    order: {
+      reference: order.reference,
+      paymentStatus: order.paymentStatus,
+      fulfilmentStatus: order.fulfilmentStatus,
+      fulfilmentMethod: order.fulfilmentMethod,
+      subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      total: order.total,
+      items: order.items.map((item) => ({
+        name: item.name,
+        qty: item.qty,
+        unitPrice: item.unitPrice,
+      })),
+    },
+  });
+}));
+
 
 // Public order lookup.
 r.post('/:slug/orders/lookup', checkoutLimiter, asyncH(async (req, res) => {
