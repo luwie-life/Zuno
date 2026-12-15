@@ -1439,94 +1439,121 @@ export default function GuidedStorefrontSetup() {
     }
   };
 
-  const save = async () => {
-    if (savingRef.current) return;
+ 
+const save = async () => {
+  if (savingRef.current) return;
 
-    const validationErrors = validateStep(4);
-    if (Object.keys(validationErrors).length) {
-      setStep(getFirstInvalidStep(validationErrors));
-      return;
-    }
+  const validationErrors = validateStep(4);
+
+  if (Object.keys(validationErrors).length) {
+    setStep(getFirstInvalidStep(validationErrors));
+    return;
+  }
+
+  if (
+    hasLegacyConfig &&
+    !window.confirm(
+      'Saving this V5 storefront replaces the existing legacy storefront layout. Your products, services and orders are not affected. Continue?'
+    )
+  ) {
+    return;
+  }
+
+  savingRef.current = true;
+  setSaving(true);
+  setErrorKind('');
+  setError('');
+  setNotice('');
+
+  try {
+    const config = normalizeStorefront({
+      ...previewConfig,
+      version: 5,
+      templateId: selectedTemplate.id,
+    });
+
+    const guided = {
+      version: 1,
+      category,
+      details: {
+        ...details,
+        name: details.name.trim(),
+        category: details.category.trim(),
+        tagline: details.tagline.trim(),
+        description: details.description.trim(),
+        phone: details.phone.trim(),
+        whatsapp: details.whatsapp.trim(),
+        address: details.address.trim(),
+      },
+      colors,
+      announcement: announcement.trim(),
+      completedAt: new Date().toISOString(),
+    };
+
+    // First persist the actual business profile.
+    // The backend uses these fields when validating publication.
+    await api('/businesses/current', {
+      method: 'PATCH',
+      biz: true,
+      body: {
+        name: details.name.trim(),
+        category: details.category.trim(),
+        description: details.description.trim(),
+        phone: details.phone.trim(),
+        serviceArea: details.address.trim(),
+      },
+    });
+
+    // Then save the storefront design and guided setup.
+    const result = await api('/businesses/current/storefront', {
+      method: 'PUT',
+      biz: true,
+      body: {
+        templateId: selectedTemplate.id,
+        config,
+        guided,
+      },
+    });
+
+    const persisted = result?.storefront;
 
     if (
-      hasLegacyConfig &&
-      !window.confirm(
-        'Saving this V5 storefront replaces the existing legacy storefront layout. Your products, services and orders are not affected. Continue?'
-      )
+      Number(persisted?.config?.version) !== 5 ||
+      persisted?.templateId !== selectedTemplate.id
     ) {
-      return;
+      throw new Error(
+        'The server did not confirm the saved storefront configuration.'
+      );
     }
 
-    savingRef.current = true;
-    setSaving(true);
-    setErrorKind('');
-    setError('');
-    setNotice('');
+    setSavedTemplateId(selectedTemplate.id);
+    setSavedConfig(config);
+    setHasLegacyConfig(false);
+
+    setNotice('Your storefront setup has been saved.');
 
     try {
-      const config = normalizeStorefront({
-        ...previewConfig,
-        version: 5,
-        templateId: selectedTemplate.id,
-      });
-
-      const guided = {
-        version: 1,
-        category,
-        details: {
-          ...details,
-          name: details.name.trim(),
-          tagline: details.tagline.trim(),
-          description: details.description.trim(),
-        },
-        colors,
-        announcement: announcement.trim(),
-        completedAt: new Date().toISOString(),
-      };
-
-      const result = await api('/businesses/current/storefront', {
-        method: 'PUT',
-        biz: true,
-        body: {
-          templateId: selectedTemplate.id,
-          config,
-          guided,
-        },
-      });
-
-      const persisted = result?.storefront;
-      if (
-        Number(persisted?.config?.version) !== 5 ||
-        persisted?.templateId !== selectedTemplate.id
-      ) {
-        throw new Error('The server did not confirm the saved storefront configuration.');
-      }
-
-      setSavedTemplateId(selectedTemplate.id);
-      setSavedConfig(config);
-      setHasLegacyConfig(false);
-      setNotice('Your storefront setup has been saved.');
-
-      try {
-        await refresh();
-      } catch {
-        setErrorKind('network');
-        setError(
-          'Your storefront was saved, but the latest account status could not be refreshed.'
-        );
-      }
-    } catch (err) {
-      const requestError = getRequestError(
-        err,
-        'Could not save your storefront.'
+      await refresh();
+    } catch {
+      setErrorKind('network');
+      setError(
+        'Your storefront was saved, but the latest account status could not be refreshed.'
       );
-      setErrorKind(requestError.kind);
-      setError(requestError.message);
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
     }
-  };
+  } catch (err) {
+    const requestError = getRequestError(
+      err,
+      'Could not save your storefront.'
+    );
+
+    setErrorKind(requestError.kind);
+    setError(requestError.message);
+  } finally {
+    savingRef.current = false;
+    setSaving(false);
+  }
+};
+
 
   if (loading) {
     return (
@@ -1681,6 +1708,25 @@ export default function GuidedStorefrontSetup() {
         </div>
 
         <main className="rounded-3xl border border-[#E0E5E1] bg-white p-5 shadow-sm sm:p-8">
+
+{errorKind === 'validation' &&
+  Object.keys(fieldErrors).length > 0 && (
+    <div
+      role="alert"
+      className="mb-7 rounded-xl border border-red-200 bg-red-50 p-4"
+    >
+      <p className="text-sm font-semibold text-red-800">
+        Complete these details before continuing:
+      </p>
+
+      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-red-700">
+        {Object.entries(fieldErrors).map(([key, message]) => (
+          <li key={key}>{message}</li>
+        ))}
+      </ul>
+    </div>
+  )}
+
           {step === 0 && (
             <section>
               <div className="mb-7">
@@ -1722,7 +1768,7 @@ export default function GuidedStorefrontSetup() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Business category</label>
+                  <label className={labelClass}>Business category *</label>
                   <input
                     id="details-category"
                     data-validation-key="details.category"
@@ -1770,7 +1816,7 @@ export default function GuidedStorefrontSetup() {
                 </div>
 
                 <div>
-                  <label className={labelClass}>Phone number</label>
+                  <label className={labelClass}>Phone number *</label>
                   <input
                     id="details-phone"
                     data-validation-key="details.phone"
@@ -1820,7 +1866,7 @@ export default function GuidedStorefrontSetup() {
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className={labelClass}>Business address or location</label>
+                  <label className={labelClass}>Business location or service area *</label>
                   <input
                     id="details-address"
                     data-validation-key="details.address"
@@ -2220,7 +2266,7 @@ export default function GuidedStorefrontSetup() {
             </section>
           )}
 
-          {error && (
+          {error && errorKind !== 'validation' && (
             <div className="mt-6 flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
               <div>
                 <p className="font-semibold">
