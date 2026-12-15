@@ -347,7 +347,11 @@ className={
             <button
               className="btn-primary mt-4 w-full"
               style={{ background: color }}
-              disabled={!b.acceptingOrders}
+             disabled={
+  b.businessType === 'restaurant'
+    ? !b.acceptingMenu
+    : !b.acceptingOrders
+}
               onClick={() => {
                 setOpen(false);
                 nav(`${storeBase}/checkout`);

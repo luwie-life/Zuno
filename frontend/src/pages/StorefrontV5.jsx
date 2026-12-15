@@ -712,7 +712,7 @@ function FeaturedMenu({ categories, context, limit = 6, columns = 3, sort = 'def
       />
     );
   }
-<MenuOrderButton item={item} context={context} />
+
 
   return (
     <div className="storefront-configurable-grid grid gap-4 sm:grid-cols-2"
@@ -749,6 +749,7 @@ function FeaturedMenu({ categories, context, limit = 6, columns = 3, sort = 'def
               {textValue(item.description) && (
                 <p className="mt-2 text-sm leading-6 text-muted">{textValue(item.description)}</p>
               )}
+              <MenuOrderButton item={item} context={context} />
             </div>
           </article>
         );
