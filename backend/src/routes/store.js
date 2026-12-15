@@ -257,11 +257,11 @@ business: publicBiz(
 
 // Public restaurant menu.
 r.get('/:slug/menu', asyncH(async (req, res) => {
-  const { b, acceptingMenu } = await liveStore(req.params.slug);
+  const { b } = await liveStore(req.params.slug);
 
-  if (!acceptingMenu) {
-    throw notFound('Restaurant menu is not available for this business.');
-  }
+if (b.businessType !== 'restaurant') {
+  throw notFound('Restaurant order not found');
+}
 
   const categories = await MenuCategory.find({
     business: b._id,
@@ -757,27 +757,31 @@ r.get('/:slug/orders/verify', asyncH(async (req, res) => {
   res.json({
     result: out.result,
 
-    order: {
-      ref: order.ref,
-      paymentStatus: order.paymentStatus,
-      fulfilmentStatus: order.fulfilmentStatus,
-      total: order.total,
-
-      items: order.items.map((i) => ({
-        name: i.name,
-        qty: i.qty,
-        unitPrice: i.unitPrice,
-      })),
-    },
+order: {
+  reference: order.reference,
+  paymentMethod: order.paymentMethod,
+  paymentStatus: order.paymentStatus,
+  fulfilmentStatus: order.fulfilmentStatus,
+  fulfilmentMethod: order.fulfilmentMethod,
+  subtotal: order.subtotal,
+  deliveryFee: order.deliveryFee,
+  total: order.total,
+  items: order.items.map((item) => ({
+    name: item.name,
+    qty: item.qty,
+    unitPrice: item.unitPrice,
+    lineTotal: item.lineTotal,
+  })),
+},
   });
 }));
 
 
 // Verify a restaurant food-order payment.
 r.get('/:slug/restaurant-orders/verify', asyncH(async (req, res) => {
-  const { b, acceptingMenu } = await liveStore(req.params.slug);
+  const { b } = await liveStore(req.params.slug);
 
-  if (!acceptingMenu || b.businessType !== 'restaurant') {
+  if (b.businessType !== 'restaurant') {
     throw notFound('Restaurant order not found');
   }
 
@@ -808,24 +812,72 @@ r.get('/:slug/restaurant-orders/verify', asyncH(async (req, res) => {
   }
 
   res.json({
-    result: out.result,
-    order: {
-      reference: order.reference,
-      paymentStatus: order.paymentStatus,
-      fulfilmentStatus: order.fulfilmentStatus,
-      fulfilmentMethod: order.fulfilmentMethod,
-      subtotal: order.subtotal,
-      deliveryFee: order.deliveryFee,
-      total: order.total,
-      items: order.items.map((item) => ({
-        name: item.name,
-        qty: item.qty,
-        unitPrice: item.unitPrice,
-      })),
-    },
-  });
+  result: out.result,
+  order: {
+    reference: order.reference,
+    paymentMethod: order.paymentMethod,
+    paymentStatus: order.paymentStatus,
+    fulfilmentStatus: order.fulfilmentStatus,
+    fulfilmentMethod: order.fulfilmentMethod,
+    subtotal: order.subtotal,
+    deliveryFee: order.deliveryFee,
+    total: order.total,
+    items: order.items.map((item) => ({
+      name: item.name,
+      qty: item.qty,
+      unitPrice: item.unitPrice,
+      lineTotal: item.lineTotal,
+    })),
+  },
+});
 }));
 
+// Public restaurant order lookup.
+r.post(
+  '/:slug/restaurant-orders/lookup',
+  checkoutLimiter,
+  asyncH(async (req, res) => {
+    const { b } = await liveStore(req.params.slug);
+
+    if (b.businessType !== 'restaurant') {
+      throw notFound('Restaurant order not found');
+    }
+
+    const body = parse(z.object({
+      ref: z.string().trim().min(8).max(30),
+      email: z.string().trim().email().max(200),
+    }), req.body);
+
+    const order = await RestaurantOrder.findOne({
+      business: b._id,
+      reference: body.ref.toUpperCase(),
+      'customerInfo.email': body.email.toLowerCase(),
+    });
+
+    if (!order) {
+      throw notFound('No restaurant order matches those details.');
+    }
+
+    res.json({
+      order: {
+        reference: order.reference,
+        paymentMethod: order.paymentMethod,
+        paymentStatus: order.paymentStatus,
+        fulfilmentStatus: order.fulfilmentStatus,
+        fulfilmentMethod: order.fulfilmentMethod,
+        subtotal: order.subtotal,
+        deliveryFee: order.deliveryFee,
+        total: order.total,
+        items: order.items.map((item) => ({
+          name: item.name,
+          qty: item.qty,
+          unitPrice: item.unitPrice,
+          lineTotal: item.lineTotal,
+        })),
+      },
+    });
+  })
+);
 
 // Public order lookup.
 r.post('/:slug/orders/lookup', checkoutLimiter, asyncH(async (req, res) => {

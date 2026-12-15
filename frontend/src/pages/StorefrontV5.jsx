@@ -712,6 +712,7 @@ function FeaturedMenu({ categories, context, limit = 6, columns = 3, sort = 'def
       />
     );
   }
+<MenuOrderButton item={item} context={context} />
 
   return (
     <div className="storefront-configurable-grid grid gap-4 sm:grid-cols-2"
@@ -752,6 +753,44 @@ function FeaturedMenu({ categories, context, limit = 6, columns = 3, sort = 'def
           </article>
         );
       })}
+    </div>
+  );
+}
+
+function MenuOrderButton({ item, context }) {
+  const itemId = String(item._id || item.id || '');
+
+  const cartItem = context.cart?.items?.find(
+    (entry) => String(entry.id) === itemId
+  );
+
+  if (
+    context.businessType !== 'restaurant' ||
+    !context.cart ||
+    !context.biz.acceptingMenu ||
+    !itemId
+  ) {
+    return null;
+  }
+
+  return (
+    <div className="mt-4 flex items-center justify-between gap-3">
+      <span className="text-xs text-muted">
+        {cartItem ? `${cartItem.qty} in your order` : ''}
+      </span>
+
+      <button
+        type="button"
+        onClick={() => context.cart.add({
+          id: itemId,
+          name: textValue(item.name),
+          price: item.price,
+        })}
+        className="min-h-10 rounded-[var(--store-button-radius)] px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
+        style={{ background: context.theme.colors.primary }}
+      >
+        {cartItem ? 'Add another' : 'Add to order'}
+      </button>
     </div>
   );
 }
@@ -892,6 +931,8 @@ function MenuCategories({ categories, context, columns = 2, limit = 100, sort = 
                           {textValue(item.description)}
                         </p>
                       )}
+
+                      <MenuOrderButton item={item} context={context} />
                     </div>
                   </article>
                 );
@@ -2439,10 +2480,13 @@ export function StorefrontV5({
               />
             ))}
 
-            {context.cart && context.capabilities.productCommerce && (
+            {context.cart && (
+  context.capabilities.productCommerce ||
+  (context.businessType === 'restaurant' && context.biz.acceptingMenu)
+)&& (
               <button
                 type="button"
-                onClick={outlet.openCart}
+                onClick={context.openCart}
                 className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition hover:bg-[var(--store-surface)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                 aria-label={`Cart, ${context.cart.count} items`}
               >
@@ -2457,12 +2501,15 @@ export function StorefrontV5({
             )}
           </nav>
           <div className="flex shrink-0 items-center gap-1 lg:hidden">
-            {context.cart && context.capabilities.productCommerce && (
+            {context.cart && (
+  context.capabilities.productCommerce ||
+  (context.businessType === 'restaurant' && context.biz.acceptingMenu)
+) && (
               <button
                 type="button"
                 onClick={() => {
                   setMobileNavOpen(false);
-                  outlet.openCart();
+                  context.openCart();
                 }}
                 className="relative flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                 aria-label={`Cart, ${context.cart.count} items`}

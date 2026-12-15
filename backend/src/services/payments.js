@@ -14,10 +14,7 @@ import {
   resolvePaymentProvider,
 } from './paymentProviders.js';
 import { HttpError } from '../lib/errors.js';
-import {
-  finalizeRestaurantOrderPayment,
-  failRestaurantOrderPayment,
-} from './restaurantOrders.js';
+
 
 export async function initPaymentFor({
   business,
@@ -143,6 +140,14 @@ async function dispatch(payment) {
       await finalizeOrderPayment(payment.target.id, payment);
       break;
 
+    case 'restaurant_order': {
+      const { finalizeRestaurantOrderPayment } =
+        await import('./restaurantOrders.js');
+
+      await finalizeRestaurantOrderPayment(payment.target.id, payment);
+      break;
+    }
+
     case 'pos_sale':
       await finalizeSalePayment(payment.target.id, payment);
       break;
@@ -154,10 +159,6 @@ async function dispatch(payment) {
 
     default:
       break;
-
-      case 'restaurant_order':
-  await finalizeRestaurantOrderPayment(payment.target.id, payment);
-  break;
   }
 }
 
@@ -519,15 +520,20 @@ export async function refundVerifiedPayment(
 async function handleFailure(payment) {
   if (payment.purpose === 'storefront_order') {
     await failOrderPayment(payment.target.id);
+    return;
   }
 
   if (payment.purpose === 'pos_sale') {
     await failSalePayment(payment.target.id);
+    return;
   }
-  
+
   if (payment.purpose === 'restaurant_order') {
-  await failRestaurantOrderPayment(payment.target.id);
-}
+    const { failRestaurantOrderPayment } =
+      await import('./restaurantOrders.js');
+
+    await failRestaurantOrderPayment(payment.target.id);
+  }
 }
 
 /**

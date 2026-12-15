@@ -114,7 +114,7 @@ export async function createRestaurantOrder(business, body) {
 
   try {
     const callbackUrl =
-      `${env.frontendUrl}/store/${business.slug}/order`;
+  `${env.frontendUrl}/s/${business.slug}/order`;
 
     const { payment, authorizationUrl } = await startPayment({
       business: business._id,

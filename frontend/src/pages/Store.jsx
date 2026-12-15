@@ -6,6 +6,10 @@ import { api, qs } from '../lib/api.js';
 import { naira } from '../lib/format.js';
 import { normalizeStorefrontConfig } from '../lib/storefront.js';
 import { revealPreset } from '../lib/animations.js';
+import {
+  RestaurantCheckout,
+  RestaurantOrder,
+} from './RestaurantStore.jsx';
 import { Badge, Empty, ErrorNote, Input, Loading, Modal, Spinner, useApi } from '../components/ui.jsx';
 
 function useCart(slug) {
@@ -288,7 +292,9 @@ className={
       </footer>
       )}
 
-      {(b.businessType === 'product' || b.businessType === 'hybrid') && (
+      {(b.businessType === 'product' ||
+  b.businessType === 'hybrid' ||
+  b.businessType === 'restaurant') && (
       <Modal open={open} onClose={() => setOpen(false)} title="Your cart">
         {cart.items.length === 0 ? (
           <Empty title="Your cart is empty" icon={ShoppingBag} />
@@ -597,7 +603,15 @@ export function StoreProduct() {
 }
 
 export function StoreCheckout() {
-  const { biz, cart, slug, color, storeBase } = useOutletContext();
+  const context = useOutletContext();
+
+  return context.biz?.businessType === 'restaurant'
+    ? <RestaurantCheckout context={context} />
+    : <ProductStoreCheckout context={context} />;
+}
+
+function ProductStoreCheckout({ context }) {
+  const { biz, cart, slug, color, storeBase } = context;
   const nav = useNavigate();
 
   const paystackAvailable = biz.paymentOptions?.paystack === true;
@@ -878,7 +892,15 @@ export function StoreCheckout() {
 }
 
 export function StoreOrder() {
-  const { slug, cart, storeBase } = useOutletContext();
+  const context = useOutletContext();
+
+  return context.biz?.businessType === 'restaurant'
+    ? <RestaurantOrder context={context} />
+    : <ProductStoreOrder context={context} />;
+}
+
+function ProductStoreOrder({ context }) {
+  const { slug, cart, storeBase } = context;
   const [sp] = useSearchParams();
   const location = useLocation();
 
